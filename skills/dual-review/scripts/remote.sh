@@ -75,7 +75,10 @@ main() {
   mkdir -p "$net"
   d "${11}" > "$state/proxy.ts"
   d "${12}" > "$net/relay.ts"
-  d "${13}" > "$state/allowed-hosts.txt"
+  # A line "<model> <host>" opens the host to that leg only; a bare host is
+  # open to every leg. api.github.com stays Copilot-only: the other legs hold
+  # no GitHub token, and no leg should reach a write API it does not need.
+  d "${13}" | awk -v m="$model" 'NF == 1 { print $1 } NF == 2 && $1 == m { print $2 }' > "$state/allowed-hosts.txt"
 
   # $state is host-only: it is never mounted into the jail, so a reviewer
   # cannot plant symlinks where the host writes.
@@ -245,7 +248,8 @@ For each finding from your previous review, set status \"fixed\" or \"still_open
 Reply with one JSON object and nothing else: no prose and no code fence. It must follow this JSON schema:
 $(cat "$state/schema.json")"
       local args=(-p "$cprompt" --model gpt-6.1-sol --reasoning-effort "$effort" --allow-all-tools --allow-all-paths
-        --disable-builtin-mcps --no-ask-user --no-auto-update --output-format json)
+        --disable-builtin-mcps --no-ask-user --no-auto-update --output-format json
+        --excluded-tools skill task)
       if [[ $round == 2 ]]; then
         local id; id=$(cat "$state/id" 2>/dev/null || true)
         [[ $id =~ ^[0-9a-f-]{36}$ ]] || die "no round 1 session to resume"
@@ -253,18 +257,30 @@ $(cat "$state/schema.json")"
       fi
       # The CLI unpacks about 325 MiB into its cache on start, more than the
       # 128 MiB home tmpfs holds, so the cache goes to the 1 GiB /tmp.
-      jail bash -c 'export COPILOT_CACHE_HOME=/tmp/copilot-cache
-        COPILOT_GITHUB_TOKEN=$(cat "$HOME/.copilot/review-token") exec "$HOME/.local/bin/copilot" "$@"' copilot "${args[@]}" \
-        > "$state/events.jsonl" 2> "$state/err" || true
-      local cerr; cerr=$(jq -rR 'fromjson? | select(.type == "session.error") | .data.message' "$state/events.jsonl" | tail -n 1)
-      [[ -z $cerr ]] || die "copilot failed: $cerr"
-      # The report is the last non-empty agent message on stdout, with a code
-      # fence removed if the model added one anyway. Nothing is read back from
-      # a path the reviewer could write.
-      jq -rRs '[split("\n")[] | fromjson? | select(.type == "assistant.message" and (.data.content // "") != "")
-        | .data.content] | last // "" | sub("^\\s*```(json)?\\s*"; "") | sub("\\s*```\\s*$"; "")' \
-        "$state/events.jsonl" > "$state/out.json"
-      local tid; tid=$(jq -rR 'fromjson? | select(.type == "result") | .sessionId' "$state/events.jsonl" | tail -n 1)
+      copilot_run() {
+        # The CLI unpacks about 325 MiB into its cache on start, more than the
+        # 128 MiB home tmpfs holds, so the cache goes to the 1 GiB /tmp.
+        jail bash -c 'export COPILOT_CACHE_HOME=/tmp/copilot-cache
+          COPILOT_GITHUB_TOKEN=$(cat "$HOME/.copilot/review-token") exec "$HOME/.local/bin/copilot" "$@"' copilot "$@" \
+          > "$state/events.jsonl" 2> "$state/err" || true
+        local cerr; cerr=$(jq -rR 'fromjson? | select(.type == "session.error") | .data.message' "$state/events.jsonl" | tail -n 1)
+        [[ -z $cerr ]] || die "copilot failed: $cerr $(tail -c 1000 "$state/err")"
+        # The report is the last non-empty agent message on stdout, with a code
+        # fence removed if the model added one anyway. Nothing is read back
+        # from a path the reviewer could write.
+        jq -rRs '[split("\n")[] | fromjson? | select(.type == "assistant.message" and (.data.content // "") != "")
+          | .data.content] | last // "" | sub("^\\s*```(json)?\\s*"; "") | sub("\\s*```\\s*$"; "")' \
+          "$state/events.jsonl" > "$state/out.json"
+        tid=$(jq -rR 'fromjson? | select(.type == "result") | .sessionId' "$state/events.jsonl" | tail -n 1)
+      }
+      local tid=
+      copilot_run "${args[@]}"
+      # Copilot has no schema flag and sometimes answers in prose. Ask once
+      # more in the same session for the JSON alone; the check below decides.
+      if ! jq -e 'type == "object" and has("verdict")' "$state/out.json" >/dev/null 2>&1 && [[ $tid =~ ^[0-9a-f-]{36}$ ]]; then
+        copilot_run -p "Send your review again as one JSON object that follows the schema I gave you. Output only the JSON." \
+          "${args[@]:2}" --resume "$tid"
+      fi
       ;;
   esac
 

@@ -5,8 +5,5 @@ oauth2.googleapis.com
 daily-cloudcode-pa.googleapis.com
 www.googleapis.com
 aicode.googleapis.com
-api.github.com
-api.enterprise.githubcopilot.com
-cafe.github.com
-exp.enterprise.githubcopilot.com
-telemetry.enterprise.githubcopilot.com
+copilot api.github.com
+copilot api.enterprise.githubcopilot.com
