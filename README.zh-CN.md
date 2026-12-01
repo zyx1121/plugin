@@ -28,7 +28,7 @@ skill、agent 和工具以前分散在不同 repo，每台机器装到的组合�
 ## 功能
 
 - **Skill**：项目文档、学术写作、Next.js、开发流程与写实生图 prompt 的自家规则。
-- **Worker agent**：`planner`、`surveyor`、`reviewer` 返回结构化报告，不是聊天。`reviewer` 先尝试反驳，结论才算数；高风险改动由 `dual-review` skill 再加 Codex 与 Gemini 审查。`gemini` 把只读的提问转给 Gemini 4 Neon。`surveyor` 与 `reviewer` 用 Admiralty Code 给每条说法评级。
+- **Worker agent**：`planner`、`surveyor`、`reviewer` 返回结构化报告，不是聊天。`reviewer` 先尝试反驳，结论才算数；高风险改动由 `dual-review` skill 再加 Codex 与 Gemini 审查。`gemini` 把只读的提问转给 Gemini 4 Neon。`copilot` 把只读的提问转给 GitHub Copilot CLI 上的模型(默认 GPT-6.1 Sol)。`surveyor` 与 `reviewer` 用 Admiralty Code 给每条说法评级。
 - **utils MCP server**：11 个工具，处理 PDF 与 Google 地图列表。plugin 会自动注册这个 server。
 - **按主机注册工具**：server 只注册这台机器能运行的工具，其余由 `utils_capabilities` 报告。
 
@@ -50,7 +50,7 @@ Codex 只能获得 skill：从 [zyx1121/marketplace](https://github.com/zyx1121/
 | 部分 | 内容 |
 |------|------|
 | [skills/](skills/) | `academic-sentence`、`alint`、`apple-app`、`article`、`create-verify`、`dev-workflow`、`dual-review`、`human-voice`、`nextjs-dev`、`paper-revise`、`photo-realism`、`project-docs`、`simple-first`、`task-web`、`video`、`xiao-lin-shuo` |
-| [agents/](agents/) | `planner`、`surveyor`、`reviewer`、`gemini`、`alint`、`utils-promoter` |
+| [agents/](agents/) | `planner`、`surveyor`、`reviewer`、`gemini`、`copilot`、`alint`、`utils-promoter` |
 | [utils/](utils/) | MCP 工具：`pdf_*`(9 个)、`gmaps_get_list`、`utils_capabilities` |
 | [decisions/](decisions/) | 每次合并、拆分与退役的 ADR |
 
