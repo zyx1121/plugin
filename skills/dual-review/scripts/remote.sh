@@ -251,7 +251,10 @@ $(cat "$state/schema.json")"
         [[ $id =~ ^[0-9a-f-]{36}$ ]] || die "no round 1 session to resume"
         args+=(--resume "$id")
       fi
-      jail bash -c 'COPILOT_GITHUB_TOKEN=$(cat "$HOME/.copilot/review-token") exec "$HOME/.local/bin/copilot" "$@"' copilot "${args[@]}" \
+      # The CLI unpacks about 325 MiB into its cache on start, more than the
+      # 128 MiB home tmpfs holds, so the cache goes to the 1 GiB /tmp.
+      jail bash -c 'export COPILOT_CACHE_HOME=/tmp/copilot-cache
+        COPILOT_GITHUB_TOKEN=$(cat "$HOME/.copilot/review-token") exec "$HOME/.local/bin/copilot" "$@"' copilot "${args[@]}" \
         > "$state/events.jsonl" 2> "$state/err" || true
       local cerr; cerr=$(jq -rR 'fromjson? | select(.type == "session.error") | .data.message' "$state/events.jsonl" | tail -n 1)
       [[ -z $cerr ]] || die "copilot failed: $cerr"
