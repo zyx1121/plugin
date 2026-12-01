@@ -119,6 +119,11 @@ main() {
       rm -f -- "$home/review-token"
       cp -- "$HOME/.copilot/review-token" "$home/review-token" \
         || die "copilot has no token on the sandbox (~/.copilot/review-token)"
+      # Only a fine-grained PAT with the Copilot Requests permission alone may
+      # enter the jail. The OAuth token from 'copilot login' carries repo and
+      # gist scopes, and the jail can reach api.github.com.
+      [[ $(head -c 11 "$home/review-token") == github_pat_ ]] \
+        || die "~/.copilot/review-token must be a fine-grained PAT (github_pat_) with only Copilot Requests"
       ;;
   esac
 
