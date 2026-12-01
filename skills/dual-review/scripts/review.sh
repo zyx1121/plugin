@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Run the Codex or Gemini leg of dual-review on the sandbox host.
+# Run the Codex, Gemini or Copilot leg of dual-review on the sandbox host.
 #
-#   review.sh <codex|gemini> --intent <file> [--base main] [--round 1|2] [--effort high] [--review-id <id>]
+#   review.sh <codex|gemini|copilot> --intent <file> [--base main] [--round 1|2] [--effort high] [--review-id <id>]
 #
 # Run from the repo root on a pushed branch. The sandbox makes a fresh clone
 # of the commit under ~/p/<org>/<repo>/review-<branch>-<hash>/<model>/ (the hash covers the branch and a review id) and
@@ -14,7 +14,7 @@ die() { echo "review.sh: $*" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 
 model=${1:-}
-case $model in codex|gemini) shift ;; *) die "usage: review.sh <codex|gemini> --intent <file> [--base main] [--round 1|2] [--effort high] [--review-id <id>]" ;; esac
+case $model in codex|gemini|copilot) shift ;; *) die "usage: review.sh <codex|gemini|copilot> --intent <file> [--base main] [--round 1|2] [--effort high] [--review-id <id>]" ;; esac
 base=main round=1 effort=high intent_file= review_id=
 while [[ $# -gt 0 ]]; do
   case $1 in

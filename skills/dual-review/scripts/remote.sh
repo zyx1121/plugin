@@ -24,7 +24,7 @@ main() {
   model=$(d "$1") repo=$(d "$2") branch=$(d "$3") sha=$(d "$4")
   base=$(d "$5") round=$(d "$6") effort=$(d "$7") intent=$(d "$8") rid=$(d "${10}")
 
-  [[ $model == codex || $model == gemini ]] || die "bad model"
+  [[ $model == codex || $model == gemini || $model == copilot ]] || die "bad model"
   [[ $repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && $repo != *..* ]] || die "bad repo"
   git check-ref-format --branch "$branch" >/dev/null 2>&1 || die "bad branch"
   git check-ref-format --branch "$base" >/dev/null 2>&1 || die "bad base"
@@ -89,14 +89,14 @@ main() {
   fi
 
   # The CLI home the reviewer sees: a per-review copy holding only the sign-in,
-  # never the real ~/.codex or ~/.gemini, so a reviewer cannot plant config,
+  # never the real ~/.codex, ~/.gemini or ~/.copilot, so a reviewer cannot plant config,
   # hooks or plugins that would run outside the jail later. Sessions stay in
   # it for round 2. rm before cp, so a planted symlink is replaced, not followed.
   # The reviewer can write inside $home between rounds, so refuse any
   # symlink on the paths the host writes to.
   mkdir -p "$home"
   local p
-  for p in "$home/auth.json" "$home/antigravity-cli" "$home/antigravity-cli/antigravity-oauth-token"; do
+  for p in "$home/auth.json" "$home/antigravity-cli" "$home/antigravity-cli/antigravity-oauth-token" "$home/review-token"; do
     [[ -L $p ]] && die "$p is a symlink; delete $work and run round 1 again"
   done
   case $model in
@@ -109,6 +109,13 @@ main() {
       rm -f -- "$home/antigravity-cli/antigravity-oauth-token"
       cp -- "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" "$home/antigravity-cli/" \
         || die "agy is not signed in on the sandbox"
+      ;;
+    copilot)
+      # The token sits in a file, not in an env var or argv, so it never shows
+      # in the process list. The jail reads it into the CLI's environment.
+      rm -f -- "$home/review-token"
+      cp -- "$HOME/.copilot/review-token" "$home/review-token" \
+        || die "copilot has no token on the sandbox (~/.copilot/review-token)"
       ;;
   esac
 
@@ -175,6 +182,7 @@ For each finding from your previous review, set status \"fixed\" or \"still_open
     case $model in
       gemini) args+=(--bind "$home" "$HOME/.gemini") ;;
       codex) args+=(--bind "$home" "$HOME/.codex") ;;
+      copilot) args+=(--bind "$home" "$HOME/.copilot") ;;
     esac
     # Seed the capped checkout tmpfs, start the relay and wait until it
     # listens, then run the reviewer. The relay exits with the reviewer, whose
@@ -225,6 +233,35 @@ For each finding from your previous review, set status \"fixed\" or \"still_open
       jq -s -r 'map(select(.type == "item.completed" and .item.type == "agent_message")) | last | .item.text // empty' \
         "$state/events.jsonl" > "$state/out.json"
       local tid; tid=$(jq -r 'select(.type == "thread.started") | .thread_id' "$state/events.jsonl" | head -1)
+      ;;
+    copilot)
+      [[ -x $HOME/.local/bin/copilot ]] || die "copilot is not installed on the sandbox"
+      # The Copilot CLI has no output schema flag, so the schema goes in the
+      # prompt and the jq check below enforces it. The jail is the sandbox:
+      # every tool is allowed inside it, built-in MCP servers are off and the
+      # fresh CLI home has no user MCP config.
+      local cprompt="$prompt
+
+Reply with one JSON object and nothing else: no prose and no code fence. It must follow this JSON schema:
+$(cat "$state/schema.json")"
+      local args=(-p "$cprompt" --model gpt-6.1-sol --reasoning-effort "$effort" --allow-all-tools --allow-all-paths
+        --disable-builtin-mcps --no-ask-user --no-auto-update --output-format json)
+      if [[ $round == 2 ]]; then
+        local id; id=$(cat "$state/id" 2>/dev/null || true)
+        [[ $id =~ ^[0-9a-f-]{36}$ ]] || die "no round 1 session to resume"
+        args+=(--resume "$id")
+      fi
+      jail bash -c 'COPILOT_GITHUB_TOKEN=$(cat "$HOME/.copilot/review-token") exec "$HOME/.local/bin/copilot" "$@"' copilot "${args[@]}" \
+        > "$state/events.jsonl" 2> "$state/err" || true
+      local cerr; cerr=$(jq -rR 'fromjson? | select(.type == "session.error") | .data.message' "$state/events.jsonl" | tail -n 1)
+      [[ -z $cerr ]] || die "copilot failed: $cerr"
+      # The report is the last non-empty agent message on stdout, with a code
+      # fence removed if the model added one anyway. Nothing is read back from
+      # a path the reviewer could write.
+      jq -rRs '[split("\n")[] | fromjson? | select(.type == "assistant.message" and (.data.content // "") != "")
+        | .data.content] | last // "" | sub("^\\s*```(json)?\\s*"; "") | sub("\\s*```\\s*$"; "")' \
+        "$state/events.jsonl" > "$state/out.json"
+      local tid; tid=$(jq -rR 'fromjson? | select(.type == "result") | .sessionId' "$state/events.jsonl" | tail -n 1)
       ;;
   esac
 
