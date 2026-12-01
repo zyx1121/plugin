@@ -192,6 +192,15 @@ test("model prompt wraps the rule and the diff as data", async () => {
   assert.ok(text.includes("<diff>\n+<h1>x</h1>\n</diff>"));
 });
 
+test("model prompt lists every changed file before the diff", async () => {
+  const { prompt } = await import("./alint-model.mjs");
+  const rule = rules.find((r) => r.id === "sign-in-centered");
+  const text = prompt(rule, "+<h1>x</h1>", ["docs/manual.md", "lib/a.ts"]);
+  assert.ok(text.includes("<changed-files>\ndocs/manual.md\nlib/a.ts\n</changed-files>"));
+  assert.ok(text.indexOf("<changed-files>") < text.indexOf("<diff>"));
+  assert.ok(!prompt(rule, "+x").includes("<changed-files>"));
+});
+
 test("model diff numbers added lines and keeps only findings on them", async () => {
   const { numberDiff, validFindings } = await import("./alint-model.mjs");
   const { text, added } = numberDiff(
