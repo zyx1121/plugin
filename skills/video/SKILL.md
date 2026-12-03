@@ -67,7 +67,31 @@ Settle these in the script, before building a frame.
    arrowhead clears them.
 6. **One star move per shot.** Everything else stays quiet. When
    everything moves, nothing is the point.
-7. **Shots leave before the next one enters.** No double exposure at a cut.
+7. **Transform first, cut only when you must.** When the next idea grows
+   out of what is on screen, morph the existing elements into the new state
+   and keep the core figure in place. Cut only when nothing on screen
+   carries over. At a cut, the old shot leaves before the new one enters,
+   with no double exposure.
+
+## Teaching pace
+
+For explainers, after the 3Blue1Brown-style skills (Hermes `manim-video`,
+`Yusuke710/manim-skill`).
+
+1. **The voice-over sets the clock.** Write and synthesize the narration
+   first. Each line's measured length is the time budget for its shot.
+   Build the animation to fill that budget, not the other way round.
+2. **One beat, one move.** Mark each narration line as a beat. Each beat
+   plays one animation. The picture lands just before the words.
+3. **Dim, then reveal.** Hold the focus at full opacity, context at 0.4 and
+   what comes later at 0.15. Show a full equation or diagram dimmed, then
+   light its parts in the order the voice explains them.
+4. **Hold the key moment.** The main insight moves for about 2.5 s, then
+   holds still for about 3 s. A plain label moves 0.8 s and holds 0.5 s.
+5. **One new idea per shot.** At most 6 elements on screen, and at least 15%
+   of the frame stays empty.
+6. **Picture before formula.** Show the shape or the example first. The
+   formal version comes after the viewer already sees why.
 
 ## Diagrams
 
