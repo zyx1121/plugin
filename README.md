@@ -47,7 +47,7 @@ Codex gets the skills only: install `zyx@zyx1121` from [zyx1121/marketplace](htt
 
 | Part | Contents |
 |------|----------|
-| [skills/](skills/) | `academic-sentence`, `alint`, `apple-app`, `article`, `create-verify`, `dev-workflow`, `dual-review`, `human-voice`, `nextjs-dev`, `paper-revise`, `photo-realism`, `project-docs`, `simple-first`, `task-web`, `video`, `xiao-lin-shuo` |
+| [skills/](skills/) | `academic-sentence`, `alint`, `apple-app`, `article`, `create-verify`, `dev-workflow`, `dual-review`, `egm-docs`, `human-voice`, `nextjs-dev`, `paper-revise`, `photo-realism`, `project-docs`, `simple-first`, `task-web`, `video`, `xiao-lin-shuo` |
 | [agents/](agents/) | `planner`, `surveyor`, `reviewer`, `gemini`, `copilot`, `alint`, `utils-promoter` |
 | [utils/](utils/) | MCP tools: `pdf_*` (9), `gmaps_get_list`, `utils_capabilities` |
 | [decisions/](decisions/) | ADRs for each merge, extraction and retirement |
