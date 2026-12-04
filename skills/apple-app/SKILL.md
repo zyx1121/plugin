@@ -97,3 +97,31 @@ program license agreement accepted at developer.apple.com.
 When you must click a macOS window directly, capture it by window id
 (`screencapture -l <id>`). Confirm the window is on the current Space first,
 or the click lands in whatever the person is using.
+
+## TestFlight external testing
+
+An internal group reaches only App Store Connect users. People outside the
+team need an external group, and its first build goes through Beta App Review.
+Do every step through the App Store Connect API; none needs the web page.
+
+Before the first submission:
+
+1. The app deletes its own account in-app (App Review Guideline 5.1.1(v))
+   whenever it lets someone sign up.
+2. The app's site serves a privacy policy and terms, written from what the
+   server actually stores and which third parties it calls.
+3. `betaAppLocalizations`: description, feedback email, marketing URL and
+   privacy policy URL.
+4. `betaAppReviewDetails`: contact first and last name, email and phone (the
+   API refuses the record without a phone in `+<country><number>` form), a
+   demo account or `demoAccountRequired: false`, and notes.
+5. The notes tell the reviewer how to reach the features. An invite-only app
+   that shows an empty screen after sign-in gets Guideline 2.1 rejections:
+   give the reviewer a way in, such as a demo account or a sample space.
+6. Each build answers export compliance (`usesNonExemptEncryption`), or it
+   stays "Missing Compliance".
+
+Then create the external group (`betaGroups`, `isInternalGroup` false), add
+the build to it, and submit it (`betaAppReviewSubmissions`). Submitting is an
+outward action: ask the owner first. Later builds of the same version usually
+skip review.
