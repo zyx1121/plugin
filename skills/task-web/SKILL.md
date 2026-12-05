@@ -27,8 +27,8 @@ the integration and holds the judgment the registry cannot.
   `metadata`, and set `<html lang>` to the page's language (`zh-Hant` for
   繁體中文).
 - **Existing React or Next.js project:** keep its providers and shell. If the
-  user asks for the zyx look there, add `@zyx1121/corners` and
-  `@zyx1121/page-decode` (`@zyx1121/page-decode-next` in Next.js), and link
+  user asks for the zyx look there, add `@zyx/corners` and
+  `@zyx/page-decode` (`@zyx/page-decode-next` in Next.js), and link
   `https://ui.zyx.tw/fonts/maple-mono-nf-cn.css` in the head. Do not create a
   project over an existing one or nest four corners inside another shell.
 - **Configured FDE workspace:** use FDE, when available, to resolve the workspace
@@ -44,7 +44,7 @@ project's own VM.
 Before styling, read https://ui.zyx.tw/agent-instructions.md and
 https://ui.zyx.tw/index.md. Each item's install prints when to use it and when
 not to. Add only what the task needs with `bunx shadcn@latest add
-@zyx1121/<name>`; do not edit `components/ui` or install stock shadcn
+@zyx/<name>`; do not edit `components/ui` or install stock shadcn
 primitives. Base UI uses `render`, not `asChild`.
 
 - Four fixed corners, 12px in from the viewport (`--gutter`): the zyx mark to

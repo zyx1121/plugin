@@ -24,7 +24,7 @@ description: "Loki 的 Next.js 16 house style，從 16 個真實 repo 抽出來�
 | React | 19.2.x | universal [hard] |
 | 語言 | TypeScript `^5` strict | universal [hard] |
 | 樣式 | Tailwind v4 CSS-first，無 `tailwind.config.*` | universal 16/16 [hard] |
-| UI | 自有 registry 元件(Base UI 輕量版)：zyx.tw 系列用 ui.zyx.tw(`@zyx1121`)、WinLab app 用 ui.winlab.tw(`@winlab`)，不留 stock shadcn 副本；icon 一律 `lucide-react` | universal [hard] |
+| UI | 自有 registry 元件(Base UI 輕量版)：zyx.tw 系列用 ui.zyx.tw(`@zyx`)、WinLab app 用 ui.winlab.tw(`@winlab`)，不留 stock shadcn 副本；icon 一律 `lucide-react` | universal [hard] |
 | Headless | `@base-ui/react`(registry 元件的底)，不裝 per-component `@radix-ui/react-*` scoped 包 | dominant [hard] |
 | 資料層 | 既有 app：Supabase + `@supabase/ssr`；新 app：自架 Postgres(portal 用 Drizzle、handy 用 `postgres`) | dominant [hard 若用 Supabase] |
 | Auth | Supabase Auth，gate 在 `proxy.ts`（Next 16 的 middleware 新名）；WinLab SSO 走 Keycloak OAuth、Google fallback | dominant [hard] |
@@ -43,7 +43,7 @@ description: "Loki 的 Next.js 16 house style，從 16 個真實 repo 抽出來�
 - 單 app：`bun create next-app` → `bunx shadcn@latest init`。
 - monorepo（Turborepo）：`bunx shadcn@latest init` 選 Next.js (Monorepo)，產 `apps/web` + `packages/{ui,eslint-config,typescript-config}`，bun workspaces + turbo 全接好。加元件用 `bunx shadcn@latest add <name> --cwd packages/ui`。
 - design system(2026-10-07 起，兩個 registry 同一套做法)：元件是自己改寫的 Base UI 輕量版，不是 stock shadcn。
-  - zyx.tw 系列：新專案 `bunx shadcn@latest init https://ui.zyx.tw/r/base.json -t next`，既有專案省略 `-t`(base 帶 token、`utils` 與 4 個字型，並登記 `@zyx1121`)。init 會順手裝 stock button，接著 `bunx shadcn@latest add @zyx1121/button -o` 蓋掉，其他元件一律 `add @zyx1121/<name>`。舊的 `@zyx1121/theme` 已刪，看到就是過時文件。
+  - zyx.tw 系列：新專案 `bunx shadcn@latest init https://ui.zyx.tw/r/base.json -t next`，既有專案省略 `-t`(base 帶 token、`utils` 與 4 個字型，並登記 `@zyx`)。init 會順手裝 stock button，接著 `bunx shadcn@latest add @zyx/button -o` 蓋掉，其他元件一律 `add @zyx/<name>`。舊的 `@zyx/theme` 已刪，看到就是過時文件。
   - WinLab app：同樣流程換成 `https://ui.winlab.tw/r/base.json` 與 `@winlab/<name>`。
   - 規則以 registry 自己的 DESIGN.md 為準(zyx：https://raw.githubusercontent.com/zyx1121/www.zyx.tw/main/apps/ui/DESIGN.md；WinLab：https://raw.githubusercontent.com/NYCU-WinLab/ui/main/DESIGN.md)，本 skill 不重寫。個人工具與 demo 的版面走 `task-web` skill。
   - Base UI 與 radix 的 API 差異：`asChild` 改 `render` prop，ToggleGroup / Accordion 用 `multiple` boolean。
@@ -62,7 +62,7 @@ description: "Loki 的 Next.js 16 house style，從 16 個真實 repo 抽出來�
 1. 專案結構：App Router 放 repo root、無 `src/`；單一 alias `@/* → ./*`。
 2. 檔名 kebab-case：所有檔案含元件（`login-form.tsx`）、hook（`use-orders.ts`）。元件識別字 PascalCase、hook camelCase 帶 `use`。route 資料夾小寫、動態段 `[id]`。
 3. Tailwind v4 CSS-first：theme 全寫在 `app/globals.css`（`@import "tailwindcss"` + `@theme inline` + `:root`/`.dark` 的 oklch color tokens）。不建 `tailwind.config.*`（`components.json` 的 `tailwind.config` 留空字串）。`postcss.config.mjs` 只掛 `@tailwindcss/postcss`。
-4. `cn()`：用 registry 的 `utils` 項目(`@zyx1121/utils` 或 `@winlab/utils`)，所有 className 組合都過它，className 擺最後讓 consumer 能覆寫。它把自訂字級登記給 tailwind-merge；手寫的 `twMerge(clsx(...))` 會把 `text-body` 當顏色，`cn("text-body", "text-foreground")` 就吃掉字級。`cva` 只在 `components/ui/*` 裡用。
+4. `cn()`：用 registry 的 `utils` 項目(`@zyx/utils` 或 `@winlab/utils`)，所有 className 組合都過它，className 擺最後讓 consumer 能覆寫。它把自訂字級登記給 tailwind-merge；手寫的 `twMerge(clsx(...))` 會把 `text-body` 當顏色，`cn("text-body", "text-foreground")` 就吃掉字級。`cva` 只在 `components/ui/*` 裡用。
 5. 元件兩層：`components/ui/` = registry 元件(要改就改 registry 那一份)；feature 元件平放 `components/` root 或 colocate 在 `app/<route>/`。route-specific 就 colocate，跨 feature 才進 `components/`，大型 app 可按 domain 分（`components/orders/`）。
 6. Auth gate 在 `proxy.ts`：root 的 `proxy.ts` export `proxy(request)` + `config.matcher`，未登入導去登入，用 `publicPaths` allowlist。不用 legacy `middleware.ts`。[perf] proxy 每次導覽都跑，不打網路：Supabase 用 `getClaims()`(非對稱簽章金鑰在本機驗，HS256 會退回打 `/auth/v1/user`，實測 123 ms 降到 5 ms)，自架 session 只看 cookie。真正的授權在 server component / action / route handler 裡做，proxy 只是第一層。
 7. Supabase client 拆三處：`lib/supabase/server.ts`（`async createClient()` await `cookies()`）、`lib/supabase/client.ts`（`createBrowserClient`）、proxy client。需要繞過 RLS 的 server 路徑才另開 `createAdminClient()`（`SUPABASE_SECRET_KEY`），server-only、註解標明、不從 client import。env 用 publishable-key 命名（`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`），不用 legacy `ANON_KEY`。

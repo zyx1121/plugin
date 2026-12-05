@@ -28,7 +28,7 @@ review 報告按 dimension 分組，每個 finding 標 `[hard]`/`[soft]` + 一�
 
 ## 4. 元件組織 [soft]
 
-- [ ] `components/ui/` 放 registry 元件(`@zyx1121` 或 `@winlab`)，不是 stock shadcn 副本？feature 元件平放或 colocate？
+- [ ] `components/ui/` 放 registry 元件(`@zyx` 或 `@winlab`)，不是 stock shadcn 副本？feature 元件平放或 colocate？
 - [ ] `components.json` 有登記 registry，`globals.css` 跟 registry 的 base 一致(沒有 `--card`、`--popover`、`--secondary`、`--sidebar-*` 這類已刪 token)？
 - [ ] `components.json` 的 alias 指向真實存在的檔（特別是 `@/lib/utils`）？
 - [ ] headless 用 unified `radix-ui` / `@base-ui/react`，不是一堆 `@radix-ui/react-*` scoped 包？
