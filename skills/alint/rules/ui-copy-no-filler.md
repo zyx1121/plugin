@@ -13,7 +13,10 @@ strings that explain, reassure or repeat what the control already says.
 Error messages, empty states that tell the next action in one short line,
 and accessibility labels are fine. A third-party sign-in button keeps the
 provider's required wording and logo ("Sign in with Google", "Sign in with
-Apple"): its branding guidelines set that text, so it is fine. Content is not interface copy: text that
+Apple"): its branding guidelines set that text, so it is fine. The zyx button
+in the same stack follows that pattern ("Sign in with zyx", from ui.zyx.tw's
+sign-in-button) so the choices read alike; a lone zyx button stays `Sign in`.
+Content is not interface copy: text that
 comes from data, such as an article's title or summary shown where the data
 is read, or the sample data a component demo feeds in, is fine.
 
