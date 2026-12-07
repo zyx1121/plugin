@@ -21,12 +21,19 @@ export const webTools: ToolboxTool[] = [
   scriptTool({
     name: "web_search",
     description:
-      "Search Google in a real signed-in browser. Use when the built-in web search misses Chinese pages or shops. scope=shop limits results to Taobao, Tmall and 1688 listings. Returns title, url and snippet per result, plus Google's AI overview when shown. Personal use: one query at a time.",
+      "Search Google, or Taobao itself, in a real signed-in browser. Use when the built-in search misses Chinese pages or shops. scope=taobao returns listings with item id, shown price, sales, shop and an ad flag; open one with web_read for its options and prices. Personal use: one query at a time.",
     inputSchema: {
       query: z.string().describe("Search words."),
-      scope: z.enum(["web", "shop"]).optional().describe("web (default) or shop for Taobao, Tmall and 1688."),
+      scope: z
+        .enum(["web", "taobao", "shop"])
+        .optional()
+        .describe("web (default); taobao for Taobao's own signed-in search; shop for Google limited to Taobao, Tmall and 1688 (no login). Taobao shows a slider CAPTCHA after many pages in a row."),
       limit: z.number().optional().describe("Maximum results. Default: 10."),
       lang: z.string().optional().describe("Google interface language (hl). Default: zh-TW."),
+      sort: z
+        .enum(["default", "sales", "price-asc", "price-desc"])
+        .optional()
+        .describe("scope=taobao only. Default: default (Taobao's ranking)."),
     },
     annotations: web,
     script,
@@ -39,13 +46,14 @@ export const webTools: ToolboxTool[] = [
       pushFlag(argv, "--scope", input.scope);
       pushFlag(argv, "--limit", input.limit);
       pushFlag(argv, "--lang", input.lang);
+      pushFlag(argv, "--sort", input.sort);
       return argv;
     },
   }),
   scriptTool({
     name: "web_read",
     description:
-      "Open a URL in a real browser and return its visible text. Use when the built-in fetch is blocked (Cloudflare, needs JavaScript, needs the owner's login such as Taobao item pages). blocked is set when the site shows a human check or a login page instead of content.",
+      "Open a URL in a real browser and return its visible text. Use when the built-in fetch is blocked (Cloudflare, JavaScript, login). A Taobao or Tmall item URL also returns taobao: options, price and stock per option (sku), parameters, shop and shipping. blocked is set on a human check or login page.",
     inputSchema: {
       url: z.string().describe("Page URL."),
       max_chars: z.number().optional().describe("Maximum characters of text. Default: 20000."),
