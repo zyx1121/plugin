@@ -36,6 +36,7 @@ Only active agent-facing domains are exposed:
 
 - `gmaps`
 - `pdf`
+- `web` (search, read and paper fetch through one real browser host)
 - `utils` (`utils_capabilities` only, always registered)
 
 Dormant utilities such as clipboard/json/uuid/tokens/notebooklm remain outside
@@ -91,11 +92,12 @@ make macOS tools work anywhere else.
 
 ## Current Tool Surface
 
-11 tools total:
+14 tools total:
 
 - `gmaps_get_list`
 - `pdf_info`, `pdf_extract_text`, `pdf_extract_comments`, `pdf_compress`,
   `pdf_decrypt`, `pdf_merge`, `pdf_split`, `pdf_rotate`, `pdf_render`
+- `web_search`, `web_read`, `web_get_paper`
 - `utils_capabilities`
 
 PVE's 16 tools moved to [zyx1121/pve](https://github.com/zyx1121/pve),

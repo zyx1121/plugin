@@ -20,7 +20,7 @@
 {"host":{"platform":"darwin","arch":"arm64"},"registered":["utils_capabilities",
 "gmaps_get_list","pdf_info","pdf_extract_text",
 "pdf_extract_comments","pdf_compress","pdf_decrypt","pdf_merge","pdf_split",
-"pdf_rotate","pdf_render"],"hidden":[]}
+"pdf_rotate","pdf_render","web_search","web_read","web_get_paper"],"hidden":[]}
 ```
 
 skill、agent 和工具以前分散在不同 repo，每台机器装到的组合都不一样。这个 plugin 把它们收进同一个 repo、同一个命名空间 `zyx:*`，装一次每台机器就一致。每次结构调整都在 [decisions/](decisions/) 留一份 ADR。
