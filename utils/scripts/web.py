@@ -23,7 +23,9 @@ Each call re-arms an idle timer that stops the browser after 15 minutes, so
 the browser does not hold memory on a small host.
 
 The profile keeps cookies, so a site the owner signed in once (Taobao after a
-QR scan, for example) stays signed in. Use is personal and low rate: one
+QR scan, for example) stays signed in. Signed in, `search --scope taobao` runs
+Taobao's own search and `read` on an item URL returns its options with a
+price per option, read from the page's own data without clicking anything. Use is personal and low rate: one
 browser, a pause between requests to the same publisher, no crawling.
 """
 from __future__ import annotations
@@ -71,6 +73,10 @@ PUBLISHER_GAP_SECONDS = 6
 UA = "zyx-web/1.0 (personal research tool)"
 
 SHOP_SITES = "(site:taobao.com OR site:tmall.com OR site:1688.com)"
+# Taobao shows a slider CAPTCHA after a few item pages in a row. Keep a long
+# gap between Taobao page loads across calls, and load one page per call.
+TAOBAO_GAP_SECONDS = int(os.environ.get("WEB_TAOBAO_GAP", "20"))
+TAOBAO_ITEM = re.compile(r"^https?://(item\.taobao\.com|detail\.tmall\.com|detail\.tmall\.hk)/item\.htm", re.I)
 
 # Bash run on the browser host (locally or over SSH). Starts Chrome once, waits
 # for CDP, then re-arms the idle stop timer.
@@ -193,8 +199,10 @@ async def _settle(page, seconds: float = 30) -> None:
 def _captcha(title: str, text: str, url: str) -> Optional[str]:
     if "/sorry/" in url:
         return "Google asked for a captcha (unusual traffic)"
-    if re.search(r"Are you a robot|confirm you are a human|百度安全验证|Verify you are human", title + " " + text[:400]):
+    if re.search(r"Are you a robot|confirm you are a human|百度安全验证|Verify you are human|CAPTCHA Verification", title + " " + text[:400]):
         return "The site shows a human check"
+    if re.search(r"/punish|_____tmd_____|x5sec", url):
+        return "Taobao shows a slider CAPTCHA (too many pages in a short time)"
     if re.search(r"login\.taobao\.com|login\.1688\.com|passport\.", url):
         return "The site sent the browser to a login page"
     return None
@@ -203,6 +211,210 @@ def _captcha(title: str, text: str, url: str) -> Optional[str]:
 def _clean(text: str) -> str:
     text = re.sub(r"[ \t ]+", " ", text)
     return re.sub(r"\n\s*\n+", "\n\n", text).strip()
+
+
+# ---------------------------------------------------------------- taobao
+
+# Signed-in Taobao pages fill themselves from mtop JSONP calls. We read those
+# responses as the page loads them, and never click anything: no SKU buttons,
+# no cart, no buy. Output is a whitelist of product fields, because the raw
+# data also carries the owner's address id and account nick.
+
+def _jsonp(body: str) -> Optional[dict]:
+    body = body.strip()
+    if not body.startswith("{"):
+        i, j = body.find("("), body.rfind(")")
+        if i < 0 or j < i:
+            return None
+        body = body[i + 1:j]
+    try:
+        return json.loads(body)
+    except ValueError:
+        return None
+
+
+def _mtop_ok(j: dict) -> bool:
+    return any(str(r).startswith("SUCCESS") for r in j.get("ret", []))
+
+
+def _strip_tags(s: Any) -> str:
+    return _clean(re.sub(r"<[^>]+>", "", str(s or "")).replace("&nbsp;", " "))
+
+
+def _item_url(item_id: str) -> str:
+    return f"https://item.taobao.com/item.htm?id={item_id}"
+
+
+def taobao_items(data: dict) -> list[dict]:
+    """Search results from mtop.relationrecommend.wirelessrecommend.recommend."""
+    out = []
+    for it in data.get("itemsArray") or []:
+        iid = str(it.get("item_id") or "")
+        if not iid:
+            continue
+        show = it.get("priceShow") or {}
+        price = show.get("price") or it.get("price")
+        row = {
+            "title": _strip_tags(it.get("title")),
+            "url": _item_url(iid),
+            "item_id": iid,
+            "price": price,
+            "sales": it.get("realSales") or None,
+            "shop": (it.get("shopInfo") or {}).get("title") or it.get("nick"),
+            "location": it.get("procity") or None,
+            "ad": str(it.get("isP4p")) == "true",
+        }
+        if show.get("priceDesc"):
+            row["price_note"] = show["priceDesc"]
+        if it.get("price") and it.get("price") != price:
+            row["list_price"] = it.get("price")
+        out.append(row)
+    return out
+
+
+def _merge(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        elif v not in (None, {}, []):
+            out[k] = v
+    return out
+
+
+def _price_text(p: Any) -> Optional[str]:
+    if not isinstance(p, dict):
+        return None
+    if p.get("priceText"):
+        return str(p["priceText"])
+    money = str(p.get("priceMoney", ""))
+    return f"{int(money) / 100:g}" if money.isdigit() else None
+
+
+def taobao_item(res: dict, desc: Optional[str] = None) -> dict:
+    """Whitelisted product fields from the merged SSR and pcdetail data."""
+    item = res.get("item") or {}
+    cv = res.get("componentsVO") or {}
+    seller = res.get("seller") or {}
+    sku_base = res.get("skuBase") or {}
+    sku2info = (res.get("skuCore") or {}).get("sku2info") or {}
+
+    props = sku_base.get("props") or []
+    names = {}
+    options = []
+    for prop in props:
+        pid, pname = str(prop.get("pid")), prop.get("name")
+        vals = []
+        for v in prop.get("values") or []:
+            names[f"{pid}:{v.get('vid')}"] = (pname, v.get("name"))
+            vals.append(v.get("name"))
+        options.append({"name": pname, "values": vals})
+
+    def info(sid: str) -> dict:
+        x = sku2info.get(sid) or {}
+        row = {"price": _price_text(x.get("price"))}
+        promo = _price_text(x.get("subPrice"))
+        if promo and promo != row["price"]:
+            row["promo_price"] = promo
+        if x.get("quantity") not in (None, ""):
+            row["stock"] = x.get("quantity")
+        if x.get("quantityText"):
+            row["stock_text"] = x["quantityText"]
+        return row
+
+    skus = []
+    for sk in sku_base.get("skus") or []:
+        chosen = {}
+        for part in str(sk.get("propPath") or "").split(";"):
+            if part in names:
+                chosen[names[part][0]] = names[part][1]
+        skus.append({"options": chosen, "sku_id": str(sk.get("skuId")), **info(str(sk.get("skuId")))})
+
+    params = []
+    for block in (cv.get("extensionInfoVO") or {}).get("infos") or []:
+        if block.get("type") == "BASE_PROPS":
+            for row in block.get("items") or []:
+                params.append({"name": row.get("title"), "value": "，".join(row.get("text") or [])})
+
+    price = _price_text((cv.get("priceVO") or {}).get("price")) or _price_text((sku2info.get("0") or {}).get("price"))
+    delivery = cv.get("deliveryVO") or {}
+    rate = cv.get("rateVO") or {}
+    store = cv.get("storeCardVO") or {}
+    out = {
+        "item_id": str(item.get("itemId") or ""),
+        "title": item.get("title") or ((cv.get("titleVO") or {}).get("title") or {}).get("title"),
+        "price": price,
+        "price_range": None,
+        "options": options,
+        "skus": skus,
+        "params": params,
+        "shop": {
+            "name": seller.get("shopName") or store.get("shopName"),
+            "url": ("https:" + seller["pcShopUrl"]) if str(seller.get("pcShopUrl", "")).startswith("//") else seller.get("pcShopUrl"),
+            "scores": {e.get("title"): str(e.get("score", "")).strip() for e in seller.get("evaluates") or []},
+        },
+        "ships_from": delivery.get("deliveryFromAddr"),
+        "ships_within": delivery.get("agingDesc") or (sku2info.get("0") or {}).get("logisticsTime"),
+        "reviews": rate.get("totalCount"),
+        "images": (item.get("images") or [])[:8],
+    }
+    prices = sorted({float(s["price"]) for s in skus if s.get("price") and re.fullmatch(r"[\d.]+", s["price"])})
+    if len(prices) > 1:
+        out["price_range"] = f"{prices[0]:g}-{prices[-1]:g}"
+    if not skus:
+        out.update({k: v for k, v in info("0").items() if k != "price"})
+    if desc:
+        out["description"] = desc[:3000]
+    return out
+
+
+def _desc_text(j: dict) -> Optional[str]:
+    comp = ((j.get("data") or {}).get("components") or {}).get("componentData") or {}
+    parts = []
+    for v in comp.values():
+        t = ((v or {}).get("model") or {}).get("text")
+        if t and "到最底" not in t:
+            parts.append(_strip_tags(t))
+    return "\n".join(p for p in parts if p) or None
+
+
+async def _tb_page(page, url: str, want: tuple[str, ...], seconds: float = 20) -> dict[str, dict]:
+    """Load url once and collect the first successful mtop response per api name."""
+    got: dict[str, dict] = {}
+    bad: list[str] = []
+    done = asyncio.Event()
+
+    async def on_resp(r):
+        for api in want:
+            if api in r.url and api not in got:
+                try:
+                    j = _jsonp(await r.text())
+                except Exception:
+                    j = None
+                if not j:
+                    continue
+                if _mtop_ok(j):
+                    got[api] = j
+                else:
+                    bad.append(f"{api}: {(j.get('ret') or ['?'])[0]}")
+                if all(a in got for a in want):
+                    done.set()
+
+    page.on("response", on_resp)
+    _pace("taobao", TAOBAO_GAP_SECONDS)
+    await page.goto(url, wait_until="domcontentloaded", timeout=45000)
+    try:
+        await asyncio.wait_for(done.wait(), seconds)
+    except asyncio.TimeoutError:
+        pass
+    got["_bad"] = bad  # type: ignore[assignment]
+    return got
+
+
+async def _tb_blocked(page) -> Optional[str]:
+    title = await page.title()
+    text = await page.locator("body").inner_text()
+    return _captcha(title, text, page.url)
 
 
 # ---------------------------------------------------------------- search
@@ -225,6 +437,36 @@ SERP_JS = r"""
   return out;
 }
 """
+
+
+SEARCH_API = "mtop.relationrecommend.wirelessrecommend.recommend/2.0"
+TAOBAO_SORT = {"default": None, "sales": "sale-desc", "price-asc": "price-asc", "price-desc": "price-desc"}
+
+
+async def _search_taobao(endpoint: str, query: str, limit: int, sort: str) -> dict:
+    params = {"q": query, "page": "1", "tab": "all"}
+    if TAOBAO_SORT.get(sort):
+        params["sort"] = TAOBAO_SORT[sort]
+    url = "https://s.taobao.com/search?" + urllib.parse.urlencode(params)
+    pw, browser, ctx = await _open(endpoint)
+    page = await ctx.new_page()
+    try:
+        got = await _tb_page(page, url, (SEARCH_API,))
+        problem = await _tb_blocked(page)
+        if problem:
+            fail(problem, hint="Taobao rate limits signed-in pages. Wait 15 minutes or ask the owner to pass the slider once in the kilo browser.")
+        j = got.get(SEARCH_API)
+        if not j:
+            fail("Taobao search returned no result list", why="; ".join(got.get("_bad") or []) or None,
+                 hint="Check that the kilo browser is still signed in to Taobao.")
+        data = j.get("data") or {}
+        items = taobao_items(data)
+        info = data.get("mainInfo") or {}
+        return {"query": query, "source": "s.taobao.com", "url": url, "sort": sort,
+                "total_pages": info.get("totalPage"), "results": items[:limit]}
+    finally:
+        await page.close()
+        await _close(pw, browser)
 
 
 async def _search(endpoint: str, query: str, scope: str, limit: int, lang: str) -> dict:
@@ -260,21 +502,60 @@ async def _search(endpoint: str, query: str, scope: str, limit: int, lang: str) 
 @app.command()
 def search(
     query: str = typer.Argument(..., help="Search words."),
-    scope: str = typer.Option("web", help="web, or shop to search Taobao, Tmall and 1688 listings."),
+    scope: str = typer.Option("web", help="web; taobao for Taobao's own signed-in search; shop for Google limited to Taobao, Tmall and 1688."),
     limit: int = typer.Option(10, help="Maximum results."),
     lang: str = typer.Option("zh-TW", help="Interface language for Google (hl)."),
+    sort: str = typer.Option("default", help="taobao scope only: default, sales, price-asc or price-desc."),
 ) -> None:
-    """Search Google in the real browser."""
-    if scope not in ("web", "shop"):
-        fail(f"Unknown scope: {scope}", hint="Use web or shop.")
+    """Search Google, or Taobao itself, in the real browser."""
+    if scope not in ("web", "shop", "taobao"):
+        fail(f"Unknown scope: {scope}", hint="Use web, taobao or shop.")
+    if sort not in TAOBAO_SORT:
+        fail(f"Unknown sort: {sort}", hint="Use default, sales, price-asc or price-desc.")
     with Browser() as endpoint:
-        data = asyncio.run(_search(endpoint, query, scope, limit, lang))
+        if scope == "taobao":
+            data = asyncio.run(_search_taobao(endpoint, query, limit, sort))
+        else:
+            data = asyncio.run(_search(endpoint, query, scope, limit, lang))
     emit(data, {"count": len(data["results"])})
 
 
 # ---------------------------------------------------------------- read
 
+DETAIL_API = "mtop.taobao.pcdetail.data"
+DESC_API = "mtop.taobao.detail.getdesc"
+SSR_JS = "() => { try { return JSON.stringify(window.__ICE_APP_CONTEXT__.loaderData.home.data.res) } catch (e) { return null } }"
+
+
+async def _read_taobao(endpoint: str, url: str, max_chars: int) -> dict:
+    pw, browser, ctx = await _open(endpoint)
+    page = await ctx.new_page()
+    try:
+        got = await _tb_page(page, url, (DETAIL_API, DESC_API))
+        title = await page.title()
+        problem = await _tb_blocked(page)
+        if problem:
+            return {"url": page.url, "title": title, "blocked": problem, "text": "", "taobao": None}
+        ssr = await page.evaluate(SSR_JS)
+        res = json.loads(ssr) if ssr else {}
+        if DETAIL_API in got:
+            res = _merge(res, got[DETAIL_API].get("data") or {})
+        if not res:
+            fail("Taobao item data not found on the page", why="; ".join(got.get("_bad") or []) or None,
+                 hint="The page layout may have changed. Read it again with the plain text, or check the login.")
+        desc = _desc_text(got[DESC_API]) if DESC_API in got else None
+        text = _clean(await page.locator("body").inner_text())
+        return {"url": page.url, "title": title, "blocked": None,
+                "taobao": taobao_item(res, desc),
+                "text": text[:max_chars], "chars": len(text), "truncated": len(text) > max_chars}
+    finally:
+        await page.close()
+        await _close(pw, browser)
+
+
 async def _read(endpoint: str, url: str, max_chars: int, wait_ms: int) -> dict:
+    if TAOBAO_ITEM.match(url):
+        return await _read_taobao(endpoint, url, max_chars)
     pw, browser, ctx = await _open(endpoint)
     page = await ctx.new_page()
     try:
@@ -426,15 +707,15 @@ def _openalex(doi: str) -> dict:
     return {"title": w.get("title"), "year": w.get("publication_year"), "oa_pdf_urls": urls}
 
 
-def _pace(host: str) -> None:
-    """Keep a gap between requests to the same publisher across calls."""
+def _pace(host: str, gap: float = PUBLISHER_GAP_SECONDS) -> None:
+    """Keep a gap between requests to the same host across calls."""
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     f = STATE_DIR / "publisher-last.json"
     try:
         state = json.loads(f.read_text())
     except Exception:
         state = {}
-    wait = state.get(host, 0) + PUBLISHER_GAP_SECONDS - time.time()
+    wait = state.get(host, 0) + gap - time.time()
     if wait > 0:
         time.sleep(wait)
     state[host] = time.time()
