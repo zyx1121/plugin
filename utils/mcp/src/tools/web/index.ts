@@ -1,0 +1,88 @@
+import { z } from "zod";
+import { pushFlag, pushPos } from "../../core/argv.ts";
+import { scriptTool, type ToolboxTool } from "../../core/tool.ts";
+
+const script = "web.py";
+/**
+ * The browser runs on one host (Chrome under Xvfb on the NYCU network). On that
+ * host the script drives it directly; elsewhere it reaches it over `ssh kilo`.
+ * Whether the browser host answers is a runtime question, so the only static
+ * requirement is the uv runtime; a host that cannot reach the browser gets a
+ * clear error from the tool itself.
+ */
+const requires = ["binary:uv"];
+const envelope = true;
+
+const web = { readOnlyHint: true, openWorldHint: true } as const;
+/** Saves a file under ~/Downloads/papers (or out=); never edits existing files. */
+const save = { readOnlyHint: false, destructiveHint: false, openWorldHint: true } as const;
+
+export const webTools: ToolboxTool[] = [
+  scriptTool({
+    name: "web_search",
+    description:
+      "Search Google in a real signed-in browser. Use when the built-in web search misses Chinese pages or shops. scope=shop limits results to Taobao, Tmall and 1688 listings. Returns title, url and snippet per result, plus Google's AI overview when shown. Personal use: one query at a time.",
+    inputSchema: {
+      query: z.string().describe("Search words."),
+      scope: z.enum(["web", "shop"]).optional().describe("web (default) or shop for Taobao, Tmall and 1688."),
+      limit: z.number().optional().describe("Maximum results. Default: 10."),
+      lang: z.string().optional().describe("Google interface language (hl). Default: zh-TW."),
+    },
+    annotations: web,
+    script,
+    requires,
+    envelope,
+    timeoutMs: 90000,
+    buildArgs: (input) => {
+      const argv = ["search"];
+      pushPos(argv, input.query);
+      pushFlag(argv, "--scope", input.scope);
+      pushFlag(argv, "--limit", input.limit);
+      pushFlag(argv, "--lang", input.lang);
+      return argv;
+    },
+  }),
+  scriptTool({
+    name: "web_read",
+    description:
+      "Open a URL in a real browser and return its visible text. Use when the built-in fetch is blocked (Cloudflare, needs JavaScript, needs the owner's login such as Taobao item pages). blocked is set when the site shows a human check or a login page instead of content.",
+    inputSchema: {
+      url: z.string().describe("Page URL."),
+      max_chars: z.number().optional().describe("Maximum characters of text. Default: 20000."),
+      wait_ms: z.number().optional().describe("Extra wait after load for slow client-side pages. Default: 0."),
+    },
+    annotations: web,
+    script,
+    requires,
+    envelope,
+    timeoutMs: 120000,
+    truncationHint: "lower max_chars",
+    buildArgs: (input) => {
+      const argv = ["read"];
+      pushPos(argv, input.url);
+      pushFlag(argv, "--max-chars", input.max_chars);
+      pushFlag(argv, "--wait-ms", input.wait_ms);
+      return argv;
+    },
+  }),
+  scriptTool({
+    name: "web_get_paper",
+    description:
+      "Save a paper's full text from a DOI or article URL: open access first, then the Elsevier API (10.1016, saved as .txt), then the publisher site in a browser on the NYCU network (IEEE, ACM, Springer). Returns the file path; read a PDF with pdf_extract_text.",
+    inputSchema: {
+      target: z.string().describe("DOI, doi.org link, or article page URL."),
+      out: z.string().optional().describe("Output path. Default: ~/Downloads/papers/<doi>.pdf (or .txt for Elsevier)."),
+    },
+    annotations: save,
+    script,
+    requires,
+    envelope,
+    timeoutMs: 180000,
+    buildArgs: (input) => {
+      const argv = ["paper"];
+      pushPos(argv, input.target);
+      pushFlag(argv, "--out", input.out);
+      return argv;
+    },
+  }),
+];

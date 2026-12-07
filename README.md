@@ -18,7 +18,7 @@
 {"host":{"platform":"darwin","arch":"arm64"},"registered":["utils_capabilities",
 "gmaps_get_list","pdf_info","pdf_extract_text",
 "pdf_extract_comments","pdf_compress","pdf_decrypt","pdf_merge","pdf_split",
-"pdf_rotate","pdf_render"],"hidden":[]}
+"pdf_rotate","pdf_render","web_search","web_read","web_get_paper"],"hidden":[]}
 ```
 
 Skills, agents and tools used to live in separate repos. Each machine then had a different mix. This plugin puts them in one repo under one namespace, `zyx:*`, so one install gives every machine the same set. Each structural change has an ADR in [decisions/](decisions/).
@@ -49,7 +49,7 @@ Codex gets the skills only: install `zyx@zyx1121` from [zyx1121/marketplace](htt
 |------|----------|
 | [skills/](skills/) | `academic-sentence`, `alint`, `apple-app`, `article`, `create-verify`, `dev-workflow`, `dual-review`, `egm-docs`, `human-voice`, `nextjs-dev`, `paper-revise`, `photo-realism`, `project-docs`, `simple-first`, `task-web`, `video`, `xiao-lin-shuo` |
 | [agents/](agents/) | `planner`, `surveyor`, `reviewer`, `gemini`, `copilot`, `alint`, `utils-promoter` |
-| [utils/](utils/) | MCP tools: `pdf_*` (9), `gmaps_get_list`, `utils_capabilities` |
+| [utils/](utils/) | MCP tools: `pdf_*` (9), `gmaps_get_list`, `web_*` (3), `utils_capabilities` |
 | [decisions/](decisions/) | ADRs for each merge, extraction and retirement |
 
 Skills load when a request matches their description. Agents run through the Agent tool as `zyx:<name>`.
