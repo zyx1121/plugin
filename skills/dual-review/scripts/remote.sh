@@ -192,7 +192,7 @@ For each finding from your previous review, set status \"fixed\" or \"still_open
       # accept-edits, not the default auto mode: auto starts agy's own
       # namespace sandbox, which cannot nest inside the jail (EPERM).
       local settings='{"enableTerminalSandbox":false,"permissions":{"allow":["command(*)","write_file(*)","read_file(*)"]}}'
-      local args=(-p="$prompt" --mode=accept-edits --model "gemini-4-neon-$effort" --output-format json
+      local args=(-p="$prompt" --mode=accept-edits --model "gemini-4-hydrogen-$effort" --output-format json
         --json-schema "$HOME/.review-schema.json" --settings "$settings" --print-timeout 1500s)
       if [[ $round == 2 ]]; then
         local id; id=$(cat "$state/id" 2>/dev/null || true)

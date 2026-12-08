@@ -1,6 +1,6 @@
 ---
 name: dual-review
-description: "Review a high-risk change with three models: the zyx reviewer agent (Claude), a Codex adversarial review and a Gemini 4 Neon review run in parallel, then sort every finding into four buckets where only Act on blocks the merge. Use when a change touches auth, secrets, migrations, deletes, the lab door, money, email, third-party writes, DNS or certificates, or when Loki or a project memory asks for a review. Triggers on 'dual review', 'review this', '送審', '審一下', '雙模型審', 'codex review', 'gemini review', 'adversarial review', 'high-risk review'. NOT low-risk changes: they merge on green CI plus one real run."
+description: "Review a high-risk change with three models: the zyx reviewer agent (Claude), a Codex adversarial review and a Gemini 4 Hydrogen review run in parallel, then sort every finding into four buckets where only Act on blocks the merge. Use when a change touches auth, secrets, migrations, deletes, the lab door, money, email, third-party writes, DNS or certificates, or when Loki or a project memory asks for a review. Triggers on 'dual review', 'review this', '送審', '審一下', '雙模型審', 'codex review', 'gemini review', 'adversarial review', 'high-risk review'. NOT low-risk changes: they merge on green CI plus one real run."
 ---
 
 # dual-review
@@ -46,7 +46,7 @@ bash "$R" gemini --intent "$D/intent.md" --base main > "$D/gemini.json"
   tests and edit files to prove an exploit. Nothing is pushed back.
   Its writable trees are size-capped tmpfs (checkout 2 GiB), so a runaway test
   cannot fill the sandbox disk.
-- Codex runs `codex exec`, Gemini runs `agy` with `gemini-4-neon-high`. Add
+- Codex runs `codex exec`, Gemini runs `agy` with `gemini-4-hydrogen-high`. Add
   `--effort xhigh` to either for the riskiest changes.
 - The jail has no network of its own. Model traffic goes through a loopback
   relay to an allowlist proxy outside (`scripts/allowed-hosts.txt`), so the
