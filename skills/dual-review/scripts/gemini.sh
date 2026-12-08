@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ask Gemini 4 Neon a question through the Antigravity CLI (agy), read-only.
+# Ask Gemini 4 Hydrogen a question through the Antigravity CLI (agy), read-only.
 #
 #   gemini.sh ask [--effort <level>] <prompt...>
 #
@@ -42,7 +42,7 @@ git rev-parse --show-toplevel >/dev/null 2>&1 && in_git=true
 $in_git && before=$(snapshot)
 
 settings='{"permissions":{"deny":["write_file(*)","command(*)"]}}'
-out=$(agy -p="$prompt" --mode=plan --model "gemini-4-neon-$effort" \
+out=$(agy -p="$prompt" --mode=plan --model "gemini-4-hydrogen-$effort" \
   --print-timeout 900s --settings "$settings" --output-format json) || true
 
 if $in_git && [[ $(snapshot) != "$before" ]]; then
@@ -52,4 +52,4 @@ fi
 status=$(printf '%s' "$out" | jq -r '.status // "ERROR"' 2>/dev/null || echo ERROR)
 [[ $status == SUCCESS ]] || die "agy failed (status $status): $(printf '%s' "$out" | head -c 2000)"
 printf '%s' "$out" | jq -r '.response'
-printf '%s' "$out" | jq -r --arg e "$effort" '"[gemini-4-neon-\($e)] tokens in \(.usage.input_tokens // "?") out \(.usage.output_tokens // "?") thinking \(.usage.thinking_tokens // "?")"' >&2
+printf '%s' "$out" | jq -r --arg e "$effort" '"[gemini-4-hydrogen-\($e)] tokens in \(.usage.input_tokens // "?") out \(.usage.output_tokens // "?") thinking \(.usage.thinking_tokens // "?")"' >&2
