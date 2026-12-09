@@ -98,6 +98,35 @@ When you must click a macOS window directly, capture it by window id
 (`screencapture -l <id>`). Confirm the window is on the current Space first,
 or the click lands in whatever the person is using.
 
+## Permissions only the person can grant
+
+Touch ID, passkeys and macOS privacy permissions (Screen Recording,
+Accessibility) have no API by design. Only the person can grant them, so make
+each one a one-time step.
+
+1. Sign every Mac build the person installs with the same Developer ID, bundle
+   id and install path. macOS keys these permissions to the code signature; a
+   new signature looks like a new app and the permissions are gone.
+2. After a grant, rebuild and reinstall twice, and check the permissions still
+   hold, before you report the signing as done.
+3. When you must ask, open the exact settings pane for them instead of
+   describing the path, for example
+   `open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"`
+   (`Privacy_ScreenCapture` for Screen Recording).
+4. Ask for every permission a test needs in one message, not one at a time.
+
+## CI on macOS
+
+Linux jobs run on the org's own runners. Jobs that need Xcode run on the lab
+Mac Studio, never on the MacBook:
+
+- One `tart` VM per job, cloned from a `cirruslabs/macos-image-templates`
+  Xcode image and deleted after the job. No Apple ID is needed: the image
+  already holds Xcode.
+- Build caches (DerivedData, SwiftPM, Homebrew) live on the host and are
+  mounted into the VM, so a fresh VM still builds warm.
+- At most 1 job at a time: other services share that Mac.
+
 ## TestFlight external testing
 
 An internal group reaches only App Store Connect users. People outside the
