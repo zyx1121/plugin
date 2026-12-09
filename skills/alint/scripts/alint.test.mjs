@@ -219,6 +219,19 @@ test("model diff numbers added lines and keeps only findings on them", async () 
   assert.deepEqual(kept, [{ file: "app/p.tsx", line: 5 }]);
 });
 
+test("model findings judged allowed do not fail the check", async () => {
+  const { validFindings } = await import("./alint-model.mjs");
+  const added = new Map([["a.tsx", new Set([3])]]);
+  const kept = validFindings(
+    [
+      { file: "a.tsx", line: 3, breaks: false, fix: "no change needed" },
+      { file: "a.tsx", line: 3, breaks: true, fix: "cut it" },
+    ],
+    added
+  );
+  assert.deepEqual(kept.map((f) => f.fix), ["cut it"]);
+});
+
 test("model diff keeps an added line that starts with ++ inside the hunk", async () => {
   const { numberDiff } = await import("./alint-model.mjs");
   const { added } = numberDiff(
