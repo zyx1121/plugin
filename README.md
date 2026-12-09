@@ -26,7 +26,7 @@ Skills, agents and tools used to live in separate repos. Each machine then had a
 ## Features
 
 - **Skills**: house rules for project docs, academic writing, Next.js, the dev workflow and photorealistic image prompts.
-- **Worker agents**: `planner`, `surveyor` and `reviewer` return structured reports, not chat. `reviewer` tries to refute a claim before it counts, and the `dual-review` skill pairs it with Codex and Gemini reviews for high-risk changes. `gemini` forwards a read-only question to Gemini 4 Hydrogen, which can also watch a local video or listen to an audio file. `copilot` forwards one to a model on the GitHub Copilot CLI (GPT-6.1 Sol by default). `surveyor` and `reviewer` grade each claim with the Admiralty Code.
+- **Worker agents**: `planner`, `surveyor` and `reviewer` return structured reports, not chat. `reviewer` tries to refute a claim before it counts, and the `dual-review` skill pairs it with a Codex review for high-risk changes. `gemini` forwards a read-only question to Gemini 4 Hydrogen, which can also watch a local video or listen to an audio file. `copilot` forwards one to a model on the GitHub Copilot CLI (GPT-6.1 Sol by default). `surveyor` and `reviewer` grade each claim with the Admiralty Code.
 - **utils MCP server**: 11 tools for PDFs and Google Maps lists. The plugin registers the server for you.
 - **Host-aware tools**: the server registers only the tools that this machine can run, and `utils_capabilities` reports the rest.
 
