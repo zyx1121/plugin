@@ -1,17 +1,26 @@
 ---
 name: dual-review
-description: "Review a high-risk change with two models: the zyx reviewer agent (Claude) and a Codex adversarial review run in parallel, then sort every finding into four buckets where only Act on blocks the merge. Use when a change touches auth, secrets, migrations, deletes, the lab door, money, email, third-party writes, DNS or certificates, or when Loki or a project memory asks for a review. Triggers on 'dual review', 'review this', '送審', '審一下', '雙模型審', 'codex review', 'adversarial review', 'high-risk review'. NOT low-risk changes: they merge on green CI plus one real run."
+description: "Review changes with two models (the zyx reviewer agent and Codex) and sort findings into four buckets: the method of the nightly review of everything merged, not a merge gate. Use when Loki asks for a review, or to run or change the nightly pass. Triggers on 'dual review', 'review this', '審一下', '雙模型審', 'codex review', 'adversarial review', 'nightly review', '夜間審查'. NOT a step before merging: changes merge on green CI plus one real run."
 ---
 
 # dual-review
 
 Two models review the same change: Claude and Codex. Findings that both
 raise are the strongest signal. The name stays `dual-review`.
-The lead sorts every finding into one of four buckets, and only **Act on**
-blocks the merge. Claude Code only: it needs the Agent tool.
+The lead sorts every finding into one of four buckets.
 
-The gate and the round limit come from ADR-0015 and do not change: review
-high-risk changes only, at most two rounds.
+No review blocks a merge (ADR-0029, Loki 2026-12-10). By day a change
+merges on green CI plus one real run. At night one pass reviews everything
+merged since the last pass, high-risk areas first and hardest: auth,
+permissions and secrets; migrations, deletes and save paths; the lab door;
+money; email; writes to third-party systems; DNS, certificates and platform
+moves. Act-on findings become issues. Telling Loki before an action that
+cannot be undone or that acts outside (delete data, destroy, send mail, pay)
+is confirmation, not review, and stays.
+
+Sections 1 to 5 are the on-demand review, when Loki asks for one. It needs
+the Agent tool. Section 6 is the nightly pass, which runs the same method
+without a person.
 
 ## 1. Scope and intent
 
@@ -86,7 +95,7 @@ bucket:
 
 | Bucket | What goes in | Effect |
 |---|---|---|
-| Act on | Security hole, data loss or corruption, wrong external side effect, broken existing feature, crash on a common path | Blocks the merge; fix before round 2 |
+| Act on | Security hole, data loss or corruption, wrong external side effect, broken existing feature, crash on a common path | Must be fixed: before round 2 on demand, as an issue at night |
 | Consider | Real, but the cost of fixing now may outweigh it | Ask Loki only if it changes a business rule; else open an issue |
 | Noted | Valid but not actionable now | One line in the report |
 | Dismissed | Wrong, a nitpick, or missing context | One line with the reason |
@@ -123,5 +132,38 @@ dismissed:  [item, reason]
 agreement:  where the models agreed or split, and what that says
 ```
 
-Merge only when Act on is empty or every item in it is fixed and confirmed,
-and the PR checks are green.
+On demand, fix the Act on items before or after the merge, as Loki asked.
+An on-demand review has at most two rounds.
+
+## 6. The nightly pass
+
+`scripts/nightly.sh` runs on kilo from the user timer `nightly-review.timer`
+at 04:00 Taiwan time. Install or update it with `scripts/nightly-install.sh`,
+which copies the scripts to `~/.local/share/nightly-review`.
+
+- Input: every repo in zyx-tw, zyx1121 and NYCU-WinLab with a push since the
+  last pass (NYCU-WinLab only where Loki or Kilo pushed). A cursor per repo in
+  `~/.local/state/nightly-review/cursors/` holds the last reviewed commit, so
+  a missed night is caught up and nothing is reviewed twice. Release, lock
+  and changelog-only ranges are skipped.
+- Order: repos by risk score (high-risk paths changed, high-risk repos),
+  highest first, one at a time.
+- Method: per repo, the range as one change. Codex runs on the sandbox with
+  `review.sh codex --repo --from --to`; Claude runs here in a detached
+  checkout, read-only (Read, Grep, Glob and git log, diff, show, blame). A
+  third Claude call sorts both reports into the four buckets with the rules
+  of section 3.
+- Output: one issue per Act-on finding, labelled `nightly-review`, with the
+  commit and a file:line link, at most 3 per repo and 12 per night. A
+  security finding in a public repo gets no issue: it stays in the run's
+  `held.jsonl` on kilo and the summary points at it. The cursor moves only
+  after every issue is filed. No fix PRs yet.
+- Cost: the summary reports Claude spend (API equivalent) and Codex tokens (uncached input plus output).
+  Caps: Claude 30 USD and Codex 3M uncached tokens a night, 6 USD of Claude a repo.
+  Over a cap, the lowest-risk repos left wait for the next pass with their
+  cursors unmoved.
+- Report: one short summary to home through `kilo-report`, nothing when
+  nothing was merged. If kilod does not take it, it waits in the spool for
+  the next pass.
+- Run by hand: `nightly.sh --dry-run --only <owner/repo>` reviews and writes
+  `would-file.md` in the run directory, and files and moves nothing.
