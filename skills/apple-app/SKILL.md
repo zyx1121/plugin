@@ -76,6 +76,23 @@ properties, change signatures or reorder methods: relaunch for those.
 
 A macOS app never needs a simulator. Previews and the app run on the Mac.
 
+## One view, several platforms
+
+A view shared by the iPhone, the iPad and the Mac is checked on each of them.
+alint enforces the first 2 checks (`swift-layout-metrics`, `ime-enter-guard`).
+
+1. No layout number and no `#if os` inside a shared view. Sizes, gaps,
+   widths and type sizes come from 1 metrics type with a value per platform,
+   or from the ZyxUI tokens.
+2. Running text stops at a readable width, about 36 CJK characters, on any
+   window size. A bubble never stretches to the Mac window.
+3. Each input is handled on purpose: touch targets and safe areas on the
+   phone, pointer hover and keyboard shortcuts on the Mac.
+4. A growing field follows marked text while an input method composes
+   (`setMarkedText`), and Enter that confirms a candidate never sends.
+5. Before reporting, take 1 screenshot per platform, and test composition
+   with a unit test on marked text.
+
 ## Simulators
 
 Simulator runtimes take about 20 GB and may have been deleted to save space.

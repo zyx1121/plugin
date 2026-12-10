@@ -58,6 +58,14 @@ primitives. Base UI uses `render`, not `asChild`.
 - Dark first, light available. Maple Mono NF CN sets all text. Only 80, 24, 16
   and 14px are legal (display, titles, body and controls, captions), at weight
   400, or 500 for titles and headings.
+- Sizes come from the theme's tokens, never a literal (`p-[18px]`,
+  `style={{ width: 640 }}`). Running text stops at `max-w-measure` (36 CJK
+  characters) on any window. alint `web-layout-literals` checks the first.
+- A field that submits on Enter returns early while an input method
+  composes: `event.nativeEvent.isComposing || event.keyCode === 229`
+  (Safari needs the second). alint `ime-enter-guard` checks it. Test it
+  with pw by dispatching a keydown with `isComposing: true`, and one with
+  `keyCode: 229`.
 - Keep the chrome grayscale. Colors may encode actual data.
 - Write copy for the person using the page, not for the developer. Keep the
   title and the labels the task needs. Leave out instructions on how to use the
@@ -78,9 +86,9 @@ npx playwright install webkit
 node scripts/audit.mjs <url>
 ```
 
-It opens the page at 1280, 390 and 320px, in dark and light, and fails on an
+It opens the page at 1920, 1280, 390 and 320px, in dark and light, and fails on an
 illegal font size or weight, a missing corner, sideways scroll, a light first
-paint, copy that reads like a note to the developer, a placeholder that suggests
+paint, running text wider than 36 CJK characters, copy that reads like a note to the developer, a placeholder that suggests
 a value or a button longer than a short verb. A failed audit is not done. Report
 what the audit printed.
 [evals.md](evals.md) holds the fixed scenarios used to judge changes to this
