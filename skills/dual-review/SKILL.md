@@ -167,3 +167,17 @@ which copies the scripts to `~/.local/share/nightly-review`.
   the next pass.
 - Run by hand: `nightly.sh --dry-run --only <owner/repo>` reviews and writes
   `would-file.md` in the run directory, and files and moves nothing.
+- Alignment: after the review, every zyx1121 and zyx-tw repo pushed since the
+  last pass runs through `scripts/repo-align.ts` against the house repo
+  standard (zyx1121/.github README): English About with 3 to 5 topics, the
+  README template, community files (own or inherited), the alint caller,
+  Release Please with the latest release equal to the version, CI green on the
+  default branch, merge settings, and secret-looking strings in the reviewed
+  range. Mechanical drift (alint caller, release workflow) becomes one PR per
+  repo; merge settings change in place; the rest becomes one issue per repo.
+  Both carry the label `repo-hygiene`. A secret hit goes only to the summary.
+  Visibility, archive state and names are never changed. The summary gains
+  one line: repos checked, repos with drift, links.
+- Alignment by hand: `nightly.sh --dry-run --align-only` checks today's repos
+  without the model review. `repo-align.ts inventory zyx1121 zyx-tw --json`
+  prints every repo of both owners.

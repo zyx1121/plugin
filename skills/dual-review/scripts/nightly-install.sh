@@ -6,7 +6,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 dest=$HOME/.local/share/nightly-review
 mkdir -p "$dest.new"
-cp "$here"/{nightly.sh,review.sh,remote.sh,finding.schema.json,sorted.schema.json,proxy.ts,relay.ts,allowed-hosts.txt} "$dest.new/"
+cp "$here"/{nightly.sh,review.sh,remote.sh,finding.schema.json,sorted.schema.json,proxy.ts,relay.ts,allowed-hosts.txt,repo-align.ts} "$dest.new/"
 rm -rf -- "$dest.old"; [[ -d $dest ]] && mv "$dest" "$dest.old"
 mv "$dest.new" "$dest"; rm -rf -- "$dest.old"
 install -d "$HOME/.config/systemd/user"
