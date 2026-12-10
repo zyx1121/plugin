@@ -19,7 +19,7 @@ describe("native tool registry", () => {
     const domains = new Set(allTools.map((tool) => tool.name.split("_")[0]));
 
     expect([...domains].sort()).toEqual(["avatar", "gmaps", "pdf", "utils", "web"]);
-    expect(allTools).toHaveLength(19);
+    expect(allTools).toHaveLength(20);
   });
 
   test("tool names are unique and prefixed by their domain", () => {

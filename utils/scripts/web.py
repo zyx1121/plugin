@@ -908,5 +908,431 @@ def paper(
          {"next": "Read it with pdf_extract_text."})
 
 
+# ---------------------------------------------------------------- shop
+
+# One product page from a Taiwan shop, read for a buying decision: price and
+# options, stock, shipping, the seller and the reviews. Called only when the
+# owner asks about a product, never on a schedule, one page per call. The tool
+# reads; it never clicks a cart, buy or login button.
+#
+# - momo and PChome 24h: the kilo browser, signed out. Data comes from the
+#   page's JSON-LD, the responses the page loads itself and the visible text.
+# - Shopee shows products only when signed in, so its page opens as a
+#   background tab in the owner's signed-in Safari on the Mac (over SSH and
+#   AppleScript). The tool reads the page text only, no cookies and no API
+#   calls, and closes only the tab it opened.
+# - Taobao and Tmall items go through the same path as web_read.
+
+SHOP_GAP_SECONDS = int(os.environ.get("WEB_SHOP_GAP", "10"))
+SHOPEE_GAP_SECONDS = int(os.environ.get("WEB_SHOPEE_GAP", "30"))
+SAFARI_SSH = os.environ.get("WEB_SAFARI_SSH", "workbench")
+SHOP_SITES_TEXT = "momo, PChome 24h, Shopee, Taobao or Tmall"
+LOW_STARS = {"oneStar": 1, "twoStars": 2, "threeStars": 3}
+
+
+def shop_target(url: str) -> tuple[str, str, str]:
+    """Site, canonical URL and product id. Only known shops; the URL is rebuilt from the id."""
+    u = urllib.parse.urlparse(url.strip())
+    host = (u.hostname or "").lower()
+    q = urllib.parse.parse_qs(u.query)
+    if host.endswith("momoshop.com.tw"):
+        m = re.search(r"/product/(\d+)", u.path)
+        gid = (q.get("i_code") or [m.group(1) if m else ""])[0]
+        if re.fullmatch(r"\d{4,12}", gid):
+            return "momo", f"https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code={gid}", gid
+    if host == "24h.pchome.com.tw":
+        m = re.match(r"/prod/([A-Z0-9]{4,8}-[A-Z0-9]{6,12})", u.path)
+        if m:
+            return "pchome", f"https://24h.pchome.com.tw/prod/{m.group(1)}", m.group(1)
+    if host in ("shopee.tw", "www.shopee.tw"):
+        m = re.search(r"-i\.(\d+)\.(\d+)", u.path) or re.match(r"/product/(\d+)/(\d+)", u.path)
+        if m:
+            return "shopee", f"https://shopee.tw/product/{m.group(1)}/{m.group(2)}", f"{m.group(1)}.{m.group(2)}"
+    if TAOBAO_ITEM.match(url.strip()):
+        return "taobao", url.strip(), ""
+    fail(f"Not a product page of {SHOP_SITES_TEXT}",
+         hint="Pass a product URL, for example one from the shop MCP search. Use web_read for other pages.")
+    raise AssertionError
+
+
+def _num(s: Any) -> Optional[float]:
+    m = re.search(r"\d[\d,]*(?:\.\d+)?", str(s or ""))
+    return float(m.group(0).replace(",", "")) if m else None
+
+
+def _int(s: Any) -> Optional[int]:
+    n = _num(s)
+    return int(n) if n is not None else None
+
+
+def _after(text: str, label: str, span: int = 40) -> Optional[str]:
+    """The first line of text after a label, for 'label\\nvalue' layouts."""
+    m = re.search(re.escape(label) + r"\s*\n?\s*([^\n]{1," + str(span) + r"})", text)
+    return m.group(1).strip() if m else None
+
+
+def _ld_products(lds: list[str]) -> list[dict]:
+    out = []
+    for raw in lds:
+        try:
+            j = json.loads(raw)
+        except Exception:
+            continue
+        nodes = j if isinstance(j, list) else (j.get("@graph") or [j])
+        out += [n for n in nodes if isinstance(n, dict) and n.get("@type") in ("Product", "ProductGroup")]
+    return out
+
+
+def _ld_offer(node: dict) -> dict:
+    o = node.get("offers") or {}
+    return (o[0] if o else {}) if isinstance(o, list) else o
+
+
+def _ld_variants(p: dict) -> list[dict]:
+    out = []
+    for v in p.get("hasVariant") or [p]:
+        o = _ld_offer(v)
+        prop = v.get("additionalProperty") or {}
+        name = prop.get("value") if isinstance(prop, dict) else None
+        out.append({"name": name or v.get("name"), "price": _num(o.get("price")),
+                    "in_stock": None if not o.get("availability") else "InStock" in str(o.get("availability"))})
+    return out
+
+
+def _ld_shipping(p: dict) -> list[dict]:
+    o = _ld_offer((p.get("hasVariant") or [p])[0])
+    ship = o.get("shippingDetails") or []
+    ship = ship if isinstance(ship, list) else [ship]
+    return [{"label": s.get("shippingLabel"), "fee": _num((s.get("shippingRate") or {}).get("value"))} for s in ship]
+
+
+def momo_reviews(head: dict, recent: list[dict], low: list[dict]) -> dict:
+    info = head.get("goodsHeaderInfo") or {}
+    stars = {}
+    for f in head.get("filterList") or []:
+        n = {"fiveStars": 5, "fourStars": 4, "threeStars": 3, "twoStars": 2, "oneStar": 1}.get(f.get("type"))
+        if n:
+            stars[str(n)] = _int(f.get("count")) or 0
+
+    def quote(c: dict) -> dict:
+        return {"date": c.get("date"), "stars": _int(c.get("score")), "text": _clean(c.get("comment") or "")[:400],
+                "reply": _clean(c.get("replyContent") or "")[:200] or None}
+
+    return {"count": _int(info.get("commentCount")), "average": _num(info.get("commentAvg")), "stars": stars,
+            "scores": {s.get("title"): _num(s.get("value")) for s in info.get("scoreInfo") or []},
+            "recent": [quote(c) for c in recent if c.get("comment")][:8],
+            "low": [quote(c) for c in low if c.get("comment")][:8]}
+
+
+MOMO_COMMENTS = "eccapi.momoshop.com.tw/user/getGoodsCommentList"
+# The same request the page sends when a star filter is clicked.
+MOMO_LOW_JS = r"""
+async ([code, type]) => {
+  const r = await fetch('https://eccapi.momoshop.com.tw/user/getGoodsCommentList', {
+    method: 'POST', headers: {'content-type': 'application/json', 'version': '999999'},
+    body: JSON.stringify({host: 'momoshop', goodsCode: code, custNo: '', filterType: 'total', multiFilterType: [type], curPage: 1})});
+  return r.ok ? await r.json() : null;
+}
+"""
+LD_JS = "() => [...document.querySelectorAll('script[type=\"application/ld+json\"]')].map(s => s.textContent)"
+
+
+async def _momo(page, url: str, gid: str) -> dict:
+    got: dict[str, Any] = {}
+
+    async def on_resp(r):
+        for key in ("getGoodsRealTimeInfo", "getGoodsCommentList"):
+            if key in r.url and key not in got and r.status == 200:
+                try:
+                    got[key] = await r.json()
+                except Exception:
+                    pass
+
+    page.on("response", on_resp)
+    _pace("shop-momo", SHOP_GAP_SECONDS)
+    resp = await page.goto(url, wait_until="domcontentloaded", timeout=45000)
+    if resp and resp.status == 403:
+        return {"blocked": "momo answered 403 (its bot wall). Try again later."}
+    for _ in range(6):  # the comment list loads when the page scrolls to it
+        await page.mouse.wheel(0, 1600)
+        await page.wait_for_timeout(600)
+        if "getGoodsCommentList" in got:
+            break
+    await page.wait_for_timeout(800)
+    text = _clean(await page.locator("body").inner_text())
+    problem = _captcha(await page.title(), text, page.url)
+    if problem:
+        return {"blocked": problem}
+    products = _ld_products(await page.evaluate(LD_JS))
+    if not products:
+        return {"blocked": "momo returned a page without product data; the product may be gone."}
+    p = products[0]
+    head = got.get("getGoodsCommentList") or {}
+    low: list[dict] = []
+    counts = {f.get("type"): _int(f.get("count")) or 0 for f in head.get("filterList") or []}
+    for t in LOW_STARS:
+        if counts.get(t):
+            j = await page.evaluate(MOMO_LOW_JS, [gid, t])
+            low += (j or {}).get("goodsCommentList") or []
+    rt = (got.get("getGoodsRealTimeInfo") or {}).get("rtnGoodsData") or {}
+    variants = _ld_variants(p)
+    stock = re.search(r"庫存[^\n]{0,12}(?:\n[^\n]{1,8})?", text)
+    sale = _after(text, "限時折後價") or _after(text, "折後價")
+    price = _num(sale) or (variants[0]["price"] if variants else None)
+    return {
+        "title": p.get("name"),
+        "brand": (p.get("brand") or {}).get("name") if isinstance(p.get("brand"), dict) else p.get("brand"),
+        "price": price,
+        "list_price": _num(_after(text, "市售價")),
+        "variants": variants,
+        "stock": stock.group(0).replace("\n", " ") if stock else None,
+        "limit": rt.get("purchaseText") or None,
+        "delivery": rt.get("goodsPaymentDescription") or None,
+        "shipping": _ld_shipping(p),
+        "seller": {"name": "momo購物網", "rating": None, "response_rate": None, "years": None, "followers": None},
+        "reviews": momo_reviews(head, head.get("goodsCommentList") or [], low),
+        "notes": ["momo shows no seller rating, response rate or follower count."],
+    }
+
+
+def pchome_quotes(text: str) -> list[dict]:
+    """Reviews listed on a PChome page: name, option, date, likes, then the text, which may be empty."""
+    i = text.find("附圖片評價")
+    block = text[i + len("附圖片評價"):] if i >= 0 else ""
+    ends = [k for k in (block.find("搜尋更多"), block.find("商品詳情")) if k > 0]
+    out: list[dict] = []
+    cur: Optional[dict] = None
+    for ln in (x.strip() for x in block[:min(ends) if ends else len(block)].split("\n")):
+        if not ln:
+            continue
+        if re.fullmatch(r".{1,12}\*\*", ln):
+            cur = {"date": None, "stars": None, "option": None, "text": ""}
+            out.append(cur)
+        elif cur is None:
+            continue
+        elif ln.startswith("規格：") and not cur["date"]:
+            cur["option"] = ln[len("規格："):]
+        elif re.fullmatch(r"\d{4}/\d{2}/\d{2}", ln) and not cur["date"]:
+            cur["date"] = ln
+        elif re.fullmatch(r"\d+|\.\.\.", ln):
+            continue  # likes and page numbers
+        else:
+            cur["text"] = (cur["text"] + "\n" + ln).strip()[:400]
+    return [q for q in out if q["text"]][:8]
+
+
+def pchome_reviews(text: str) -> dict:
+    """Count, average and the share of each star from a PChome page after its review tab opened."""
+    i = text.find("商品評價")
+    block = text[i:i + 400] if i >= 0 else ""
+    stars = {s: int(pct) for s, pct in re.findall(r"\n([1-5])\.0\n(\d+)%", block)}
+    m = re.search(r"共\s*([\d,]+)\s*則評價", block)
+    avg = re.search(r"商品評價\s*\n([0-5]\.\d)", block)
+    return {"count": _int(m.group(1)) if m else None, "average": float(avg.group(1)) if avg else None,
+            "stars_percent": stars, "recent": [], "low": []}
+
+
+async def _pchome_sort(page, current: str, to: str) -> Optional[str]:
+    """Pick another order in the review list; returns the page text, or None when it is not there."""
+    try:
+        await page.get_by_text(current, exact=True).first.click(timeout=4000)
+        await page.wait_for_timeout(600)
+        await page.get_by_text(to, exact=True).first.click(timeout=4000)
+        await page.wait_for_timeout(2500)
+        return _clean(await page.locator("body").inner_text())
+    except Exception:
+        return None
+
+
+def _pchome_button(pid: str) -> Optional[dict]:
+    url = (f"https://ecapi-cdn.pchome.com.tw/ecshop/prodapi/v2/prod/button&id={pid}"
+           "&fields=Id,Price,Qty,ButtonType,SaleStatus")
+    j = _http_json(url)
+    return j[0] if isinstance(j, list) and j else None
+
+
+async def _pchome(page, url: str, pid: str) -> dict:
+    _pace("shop-pchome", SHOP_GAP_SECONDS)
+    await page.goto(url, wait_until="domcontentloaded", timeout=45000)
+    await page.wait_for_timeout(2500)
+    try:
+        await page.get_by_text("則評價").first.click(timeout=5000)
+        await page.wait_for_timeout(2500)
+    except Exception:
+        pass
+    text = _clean(await page.locator("body").inner_text())
+    problem = _captcha(await page.title(), text, page.url)
+    if problem:
+        return {"blocked": problem}
+    products = _ld_products(await page.evaluate(LD_JS))
+    p = products[0] if products else {}
+    btn = _pchome_button(pid) or {}
+    price = btn.get("Price") or {}
+    sale = _num(_after(text, "折扣價"))
+    regular = _num(_after(text, "網路價")) or _num(price.get("P"))
+    ship = re.search(r"配送資訊\n(.{0,400}?)\n(?:ＳＳＤ|[^\n]*Top 30|付款方式)", text, re.S)
+    reviews = pchome_reviews(text)
+    notes = ["PChome 24h sells this itself and shows no seller rating.",
+             "PChome shows each review's stars only as an icon: low holds the reviews it ranks lowest, without stars."]
+    newest = await _pchome_sort(page, "最相關", "最新")
+    reviews["recent"] = pchome_quotes(newest or text)
+    if not newest:
+        notes.append("The newest-first order was not found; recent holds PChome's most relevant reviews.")
+    if any(reviews["stars_percent"].get(s, 0) > 0 for s in "123"):
+        lowest = await _pchome_sort(page, "最新" if newest else "最相關", "最低分")
+        reviews["low"] = pchome_quotes(lowest) if lowest else []
+    return {
+        "title": p.get("name") or await page.title(),
+        "brand": (p.get("brand") or {}).get("name") if isinstance(p.get("brand"), dict) else p.get("brand"),
+        "price": sale or regular,
+        "list_price": regular if sale and regular and regular > sale else
+        (_num(price.get("M")) if (_num(price.get("M")) or 0) > (regular or 0) else None),
+        "variants": _ld_variants(p) if p.get("hasVariant") else [],
+        "stock": (f"{btn.get('Qty')} left" if btn.get("ButtonType") == "ForSale" else btn.get("ButtonType")) if btn else None,
+        "limit": None,
+        "delivery": _after(text, "配送資訊"),
+        "shipping": [{"label": line.strip(), "fee": None} for line in (ship.group(1).split("\n") if ship else [])
+                     if re.search(r"運|到貨|取貨", line)],
+        "seller": {"name": "PChome 24h", "rating": None, "response_rate": None, "years": None, "followers": None},
+        "reviews": reviews,
+        "notes": notes,
+    }
+
+
+# AppleScript for the owner's Safari on the Mac, sent on stdin; values come in argv.
+SAFARI_OPEN = r"""
+on run argv
+  tell application "Safari"
+    if (count of windows) = 0 then error "Safari has no open window"
+    tell window 1 to make new tab at end of tabs with properties {URL:(item 1 of argv)}
+  end tell
+end run
+"""
+# Find the last tab whose URL holds the item id (the one just opened, at the end),
+# then run JavaScript in it, or close it.
+SAFARI_TAB = r"""
+on run argv
+  set key to item 1 of argv
+  set act to item 2 of argv
+  tell application "Safari"
+    set found to missing value
+    repeat with t in tabs of window 1
+      if (URL of t) contains key then set found to t
+    end repeat
+    if found is missing value then return "NO_TAB"
+    if act is "close" then
+      close found
+      return "closed"
+    end if
+    return do JavaScript (item 3 of argv) in found
+  end tell
+end run
+"""
+SHOPEE_READ_JS = (
+    "JSON.stringify({url: location.href, title: document.title, ready: document.readyState,"
+    " ld: [...document.querySelectorAll('script[type=\"application/ld+json\"]')].map(s => s.textContent),"
+    " text: document.body ? document.body.innerText.slice(0, 40000) : ''})"
+)
+SHOPEE_SCROLL_JS = "window.scrollBy(0, 1400); String(document.body.scrollHeight)"
+
+
+def _safari(script: str, *args: str, timeout: int = 30) -> str:
+    cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", SAFARI_SSH, "osascript", "-"]
+    cmd += [shlex_quote(a) for a in args]
+    r = subprocess.run(cmd, input=script, capture_output=True, text=True, timeout=timeout)
+    if r.returncode != 0:
+        fail("Safari on the Mac did not answer", why=(r.stderr or r.stdout).strip()[-300:] or None,
+             hint=f"Check `ssh {SAFARI_SSH}`, and that Safari allows JavaScript from Apple Events (Develop menu).")
+    return r.stdout.strip()
+
+
+def shlex_quote(s: str) -> str:
+    import shlex
+    return shlex.quote(s)
+
+
+def shopee_sections(text: str) -> dict:
+    """Cut the Shopee page text into the parts a buyer reads. Kept as text until the layout is known."""
+    def cut(start: str, stops: tuple[str, ...], size: int) -> Optional[str]:
+        i = text.find(start)
+        if i < 0:
+            return None
+        part = text[i:i + size]
+        ends = [k for k in (part.find(s, len(start)) for s in stops) if k > 0]
+        return part[:min(ends)] if ends else part
+    return {
+        "product": text[:2500],
+        "seller": cut("聊聊", ("商品規格", "商品詳情"), 800),
+        "reviews": cut("商品評價", ("你可能也喜歡", "同店熱銷", "從此賣場"), 5000),
+    }
+
+
+def _shopee(url: str, key: str) -> dict:
+    item = key.split(".")[1]
+    _pace("shop-shopee", SHOPEE_GAP_SECONDS)
+    _safari(SAFARI_OPEN, url)
+    data: dict = {}
+    try:
+        for i in range(30):  # wait for load at a human pace, then scroll down to the reviews
+            time.sleep(2)
+            raw = _safari(SAFARI_TAB, item, "js", SHOPEE_READ_JS if i % 2 else SHOPEE_SCROLL_JS)
+            if raw == "NO_TAB":
+                fail("The Safari tab was not found", hint="The page may have redirected away from the product.")
+            if i % 2 and raw:
+                data = json.loads(raw)
+                if "/buyer/login" in data.get("url", "") or "/verify/" in data.get("url", ""):
+                    return {"blocked": "Shopee asked Safari to sign in or pass a check. Ask the owner to open Shopee in Safari once."}
+                if data.get("ready") == "complete" and "商品評價" in data.get("text", "") and i >= 7:
+                    break
+    finally:
+        _safari(SAFARI_TAB, item, "close")
+    text = _clean(data.get("text") or "")
+    products = _ld_products(data.get("ld") or [])
+    p = products[0] if products else {}
+    rating = p.get("aggregateRating") or {}
+    return {
+        "title": p.get("name") or data.get("title"),
+        "brand": (p.get("brand") or {}).get("name") if isinstance(p.get("brand"), dict) else p.get("brand"),
+        "price": _num(_ld_offer(p).get("price") or _ld_offer(p).get("lowPrice")),
+        "list_price": None,
+        "variants": _ld_variants(p) if p.get("hasVariant") else [],
+        "stock": None, "limit": None, "delivery": None, "shipping": [],
+        "seller": {"name": None, "rating": None, "response_rate": None, "years": None, "followers": None},
+        "reviews": {"count": _int(rating.get("ratingCount") or rating.get("reviewCount")),
+                    "average": _num(rating.get("ratingValue")), "recent": [], "low": []},
+        "sections": shopee_sections(text),
+        "notes": ["Shopee details come as page text in sections; read the seller and reviews from them."],
+    }
+
+
+async def _browse(endpoint: str, site: str, url: str, key: str) -> dict:
+    pw, browser, ctx = await _open(endpoint)
+    page = await ctx.new_page()
+    try:
+        return await (_momo(page, url, key) if site == "momo" else _pchome(page, url, key))
+    finally:
+        await page.close()
+        await _close(pw, browser)
+
+
+@app.command()
+def shop(
+    url: str = typer.Argument(..., help="Product URL on momo, PChome 24h, Shopee, Taobao or Tmall."),
+) -> None:
+    """Read one product page for a buying decision: price, options, stock, shipping, seller and reviews."""
+    site, canon, key = shop_target(url)
+    if site == "taobao":
+        with Browser() as endpoint:
+            data = asyncio.run(_read_taobao(endpoint, canon, 6000))
+        emit({"site": site, "url": canon, **data})
+        return
+    if site == "shopee":
+        data = _shopee(canon, key)
+    else:
+        with Browser() as endpoint:
+            data = asyncio.run(_browse(endpoint, site, canon, key))
+    emit({"site": site, "url": canon, "blocked": None, **data})
+
+
 if __name__ == "__main__":
     app()

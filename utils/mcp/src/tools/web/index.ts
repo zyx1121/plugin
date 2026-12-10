@@ -93,4 +93,22 @@ export const webTools: ToolboxTool[] = [
       return argv;
     },
   }),
+  scriptTool({
+    name: "web_shop",
+    description:
+      "Read 1 product page on momo, PChome 24h, Shopee, Taobao or Tmall: price, options, stock, shipping, seller, reviews with recent and low-star quotes. Only when the owner asks; URLs from the shop MCP search. Shopee opens in the owner's signed-in Safari. Never buys.",
+    inputSchema: {
+      url: z.string().describe("Product URL on momo, PChome 24h, Shopee, Taobao or Tmall."),
+    },
+    annotations: web,
+    script,
+    requires,
+    envelope,
+    timeoutMs: 180000,
+    buildArgs: (input) => {
+      const argv = ["shop"];
+      pushPos(argv, input.url);
+      return argv;
+    },
+  }),
 ];
