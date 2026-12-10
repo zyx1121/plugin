@@ -311,6 +311,29 @@ test("ci loads repo rules from the merge base, not the pull request", () => {
   assert.equal(local.result.grep.length, 0);
 });
 
+test("files marked generated in .gitattributes are skipped, committed or untracked", () => {
+  const repo = mkdtempSync(join(tmpdir(), "alint-"));
+  const git = (...a) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8" });
+  const rule = `---\nid: repo-rule\nengine: grep\nfiles: ["**/*.js"]\npattern: FORBIDDEN\nmessage: hit\n---\nbody\n`;
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "t@example.com");
+  git("config", "user.name", "t");
+  mkdirSync(join(repo, ".alint", "rules"), { recursive: true });
+  writeFileSync(join(repo, ".alint", "rules", "repo-rule.md"), rule);
+  git("add", ".");
+  git("commit", "-qm", "base");
+  git("checkout", "-qb", "pr");
+  mkdirSync(join(repo, "dist"));
+  writeFileSync(join(repo, ".gitattributes"), "dist/bundle.js linguist-generated=true\ndist/loose.js linguist-generated\n");
+  writeFileSync(join(repo, "dist", "bundle.js"), "FORBIDDEN\n");
+  writeFileSync(join(repo, "src.js"), "FORBIDDEN\n");
+  git("add", ".");
+  git("commit", "-qm", "pr");
+  writeFileSync(join(repo, "dist", "loose.js"), "FORBIDDEN\n");
+  const { result } = collect({ repo, base: "main" });
+  assert.deepEqual(result.grep.map((hit) => hit.file).sort(), ["src.js"]);
+});
+
 test("corner rules go to the model for shell repos only", () => {
   const ids = ["corner-text-not-icons", "no-account-corner"];
   const d = diff("app/page.tsx", "<a href=\"/privacy\"><ShieldIcon /></a>");

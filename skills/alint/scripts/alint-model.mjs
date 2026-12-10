@@ -13,7 +13,7 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { collect } from "./alint.mjs";
+import { SKIP_GENERATED, collect } from "./alint.mjs";
 
 const MODEL = "claude-haiku-5-5";
 // Files are sent in batches of at most this many characters of diff.
@@ -125,7 +125,7 @@ export function prompt(rule, diff, changed = []) {
 /** Every file the branch changes against the merge base, untracked new files too. */
 export function changedFiles(repo, mergeBase) {
   const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  const names = [...git("diff", "--name-only", mergeBase).split("\n"), ...git("ls-files", "--others", "--exclude-standard").split("\n")];
+  const names = [...git("diff", "--name-only", mergeBase, ...SKIP_GENERATED).split("\n"), ...git("ls-files", "--others", "--exclude-standard", ...SKIP_GENERATED).split("\n")];
   return [...new Set(names.filter(Boolean))].sort();
 }
 
