@@ -1335,20 +1335,100 @@ def shlex_quote(s: str) -> str:
     return shlex.quote(s)
 
 
-def shopee_sections(text: str) -> dict:
-    """Cut the Shopee page text into the parts a buyer reads. Kept as text until the layout is known."""
-    def cut(start: str, stops: tuple[str, ...], size: int) -> Optional[str]:
-        i = text.find(start)
-        if i < 0:
+def shopee_body(text: str, title: Optional[str]) -> str:
+    """Drop the Shopee page header: it holds the signed-in account name, the search
+    history and the cart count. The body starts at the product title in the breadcrumb.
+    Without a known anchor nothing is returned, so the header never leaks."""
+    flat = re.sub(r"\s+", " ", title or "").strip()
+    if flat:
+        for line in re.finditer(r"[^\n]+", text):
+            if re.sub(r"\s+", " ", line.group()).strip() == flat:
+                return text[line.start():]
+    i = text.find("\n分享:")
+    if i >= 0:
+        j = text.rfind("\n", 0, i)
+        return text[j + 1:] if j >= 0 else text[i + 1:]
+    return ""
+
+
+SHOPEE_ONLINE = re.compile(r"^(在線上|.*前上線)$")
+
+
+def shopee_seller(body: str) -> dict:
+    """The shop card: name, online status, then label and value lines."""
+    out: dict = {"name": None, "rating": None, "response_rate": None, "years": None, "followers": None,
+                 "ratings": None, "products": None, "response_time": None}
+    i = body.find("\n聊聊\n查看賣場")
+    if i < 0:
+        return out
+    above = body[:i].split("\n")
+    while above and (not above[-1].strip() or SHOPEE_ONLINE.match(above[-1].strip())):
+        above.pop()
+    out["name"] = above[-1].strip() if above else None
+    lines = [x.strip() for x in body[i:i + 400].split("\n") if x.strip()]
+
+    def val(label: str) -> Optional[str]:
+        return lines[lines.index(label) + 1] if label in lines[:-1] else None
+
+    out["ratings"] = _int((val("商品評價") or "").replace(",", ""))
+    out["response_rate"] = val("聊聊回應率")
+    years = re.match(r"(\d+)\s*年", val("加入時間") or "")
+    out["years"] = int(years.group(1)) if years else None
+    out["products"] = _int((val("商品") or "").replace(",", ""))
+    out["response_time"] = val("回應速度")
+    out["followers"] = _int((val("粉絲") or "").replace(",", ""))
+    return out
+
+
+SHOPEE_REVIEW_HEAD = re.compile(r"\n(\S+\*{3,}\S*)\n(\d{4}-\d{2}-\d{2} \d{2}:\d{2})(?: \| ([^\n]*))?\n")
+
+
+def shopee_reviews(body: str) -> dict:
+    """The review block: average, star counts and the reviews on the first page.
+    Each review's stars are only icons, so stars stays None."""
+    m = re.search(r"商品評價\n([\d.]+)/5\n([^\n]*)", body)
+    out: dict = {"average": None, "stars": {}, "recent": [], "low": []}
+    if not m:
+        return out
+    out["average"] = _num(m.group(1))
+    out["stars"] = {n: int(c) for n, c in re.findall(r"(\d) 星 \((\d+)\)", m.group(2))}
+    block = body[m.end():m.end() + 8000]
+    stop = min([k for k in (block.find(s) for s in ("\n逛逛賣場其他好物", "\n你可能感興趣的商品", "\n你可能也喜歡")) if k >= 0] or [len(block)])
+    block = "\n" + block[:stop]
+    heads = list(SHOPEE_REVIEW_HEAD.finditer(block))
+    for n, h in enumerate(heads):
+        end = heads[n + 1].start() if n + 1 < len(heads) else len(block)
+        rest = [x.strip() for x in block[h.end():end].split("\n") if x.strip()]
+        rest = [x for x in rest if x not in ("有幫助的評價",) and not x.isdigit()]
+        scores = [x for x in rest if re.match(r"^[^:：]{1,6}[:：] ", x)]
+        words = [x for x in rest if x not in scores and not x.startswith("賣家回覆")]
+        reply = next((x for x in rest if x.startswith("賣家回覆")), None)
+        out["recent"].append({"date": h.group(2), "stars": None, "option": h.group(3),
+                              "scores": scores or None, "text": "\n".join(words)[:400] or None,
+                              "reply": reply[:200] if reply else None})
+    out["recent"] = out["recent"][:8]
+    return out
+
+
+def shopee_sections(body: str) -> dict:
+    """Cut the page body (header already dropped) into the parts a buyer reads."""
+    def cut(start: re.Pattern, stops: tuple[str, ...], size: int) -> Optional[str]:
+        m = start.search(body)
+        if not m:
             return None
-        part = text[i:i + size]
-        ends = [k for k in (part.find(s, len(start)) for s in stops) if k > 0]
+        part = body[m.start():m.start() + size]
+        ends = [k for k in (part.find(s) for s in stops) if k > 0]
         return part[:min(ends)] if ends else part
     return {
-        "product": text[:2500],
-        "seller": cut("聊聊", ("商品規格", "商品詳情"), 800),
-        "reviews": cut("商品評價", ("你可能也喜歡", "同店熱銷", "從此賣場"), 5000),
+        "product": body[:2500] or None,
+        "seller": cut(re.compile(r"聊聊\n查看賣場"), ("商品規格", "商品詳情"), 800),
+        "reviews": cut(re.compile(r"商品評價\n[\d.]+/5"), ("逛逛賣場其他好物", "你可能感興趣的商品", "你可能也喜歡"), 5000),
     }
+
+
+def shopee_list_price(body: str) -> Optional[float]:
+    m = re.search(r"\n\$([\d,]+)\n\$([\d,]+)\n\d+(?:\.\d+)?折", body[:3000])
+    return _num(m.group(2).replace(",", "")) if m else None
 
 
 def _shopee(url: str, key: str) -> dict:
@@ -1376,18 +1456,25 @@ def _shopee(url: str, key: str) -> dict:
     products = _ld_products(data.get("ld") or [])
     p = products[0] if products else {}
     rating = p.get("aggregateRating") or {}
+    title = p.get("name") or data.get("title")
+    body = shopee_body(text, p.get("name"))
+    reviews = shopee_reviews(body)
+    notes = ["Shopee shows each review's stars only as an icon: recent has no stars and low stays empty."]
+    if not body:
+        notes.append("The product title was not found in the page, so the page text was dropped.")
     return {
-        "title": p.get("name") or data.get("title"),
+        "title": title,
         "brand": (p.get("brand") or {}).get("name") if isinstance(p.get("brand"), dict) else p.get("brand"),
         "price": _num(_ld_offer(p).get("price") or _ld_offer(p).get("lowPrice")),
-        "list_price": None,
+        "list_price": shopee_list_price(body),
         "variants": _ld_variants(p) if p.get("hasVariant") else [],
         "stock": None, "limit": None, "delivery": None, "shipping": [],
-        "seller": {"name": None, "rating": None, "response_rate": None, "years": None, "followers": None},
+        "seller": shopee_seller(body),
         "reviews": {"count": _int(rating.get("ratingCount") or rating.get("reviewCount")),
-                    "average": _num(rating.get("ratingValue")), "recent": [], "low": []},
-        "sections": shopee_sections(text),
-        "notes": ["Shopee details come as page text in sections; read the seller and reviews from them."],
+                    "average": _num(rating.get("ratingValue")) or reviews["average"],
+                    "stars": reviews["stars"], "recent": reviews["recent"], "low": []},
+        "sections": shopee_sections(body),
+        "notes": notes,
     }
 
 
