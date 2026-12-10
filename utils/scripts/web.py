@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["typer", "playwright==1.56.0"]
+# dependencies = ["typer", "playwright==1.56.0", "opencc-python-reimplemented==0.1.7"]
 # ///
 """Web toolbox: search, read and fetch papers through one real browser.
 
@@ -378,8 +378,11 @@ def _desc_text(j: dict) -> Optional[str]:
     return "\n".join(p for p in parts if p) or None
 
 
-async def _tb_page(page, url: str, want: tuple[str, ...], seconds: float = 20) -> dict[str, dict]:
-    """Load url once and collect the first successful mtop response per api name."""
+async def _tb_page(page, url: str, want: tuple[str, ...], seconds: float = 20, accept=None) -> dict[str, dict]:
+    """Load url once and collect the first successful mtop response per api name.
+
+    accept, when given, also has to hold for a response: Taobao's search page sends
+    the search api several times, and only one of the answers carries the listings."""
     got: dict[str, dict] = {}
     bad: list[str] = []
     done = asyncio.Event()
@@ -394,7 +397,8 @@ async def _tb_page(page, url: str, want: tuple[str, ...], seconds: float = 20) -
                 if not j:
                     continue
                 if _mtop_ok(j):
-                    got[api] = j
+                    if accept is None or accept(j):
+                        got[api] = j
                 else:
                     bad.append(f"{api}: {(j.get('ret') or ['?'])[0]}")
                 if all(a in got for a in want):
@@ -440,37 +444,110 @@ SERP_JS = r"""
 
 
 SEARCH_API = "mtop.relationrecommend.wirelessrecommend.recommend/2.0"
+
+# Taiwan and mainland China name things differently (螢幕 and 屏幕, 隨身碟 and U盘). Queries
+# for Taobao, Tmall and 1688 go out in mainland words, and titles come back in Taiwan
+# words next to the original. OpenCC converts phrases; these fill what it misses for
+# electronics and hobby parts. Model numbers and brand names pass through as written.
+TW_TO_CN = {
+    "記憶卡": "存储卡", "行動電源": "充电宝", "串口螢幕": "串口屏", "觸控螢幕": "触摸屏",
+    "慢熔": "慢断", "快熔": "快断", "陶晶馳": "淘晶驰", "模組": "模块", "電晶體": "三极管",
+    "二極體": "二极管", "麵包板": "面包板", "熱縮套管": "热缩管", "熱縮管": "热缩管",
+    "晶片": "芯片", "介面": "接口", "烙鐵": "电烙铁", "杜邦線": "杜邦线", "排線": "排线",
+}
+CN_TO_TW_FIX = {"串列埠": "串口"}
+TAOBAO_NOTE = ("Taobao ships to Taiwan through consolidated shipping (集運), which adds its own fee "
+               "(by weight) and about 5 to 10 days. price_twd is the item price only, at the rate below.")
+
+
+def _cc(name: str):
+    from opencc import OpenCC
+    return OpenCC(name)
+
+
+def to_mainland(text: str) -> str:
+    for tw, cn in TW_TO_CN.items():
+        text = text.replace(tw, cn)
+    return _cc("tw2sp").convert(text)
+
+
+def to_taiwan(text: str) -> str:
+    out = _cc("s2twp").convert(text or "")
+    for cn, tw in CN_TO_TW_FIX.items():
+        out = out.replace(cn, tw)
+    return out
+
+
+def cny_rate() -> Optional[dict]:
+    """CNY to TWD, cached for a day."""
+    f = STATE_DIR / "cny-twd.json"
+    try:
+        c = json.loads(f.read_text())
+        if time.time() - c["fetched"] < 86400:
+            return c
+    except Exception:
+        pass
+    j = _http_json("https://open.er-api.com/v6/latest/CNY")
+    if not j or j.get("result") != "success":
+        return None
+    c = {"rate": j["rates"]["TWD"], "date": j.get("time_last_update_utc"), "source": "open.er-api.com", "fetched": time.time()}
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(c))
+    return c
+
+
+def with_twd(out: dict) -> dict:
+    """Add Taiwan titles, an approximate TWD price and the shipping note to Taobao results."""
+    rate = cny_rate()
+    for r in out["results"]:
+        r["title_tw"] = to_taiwan(r.get("title", ""))
+        cny = _num(r.get("price"))
+        r["price_cny"] = cny
+        r["price_twd"] = round(cny * rate["rate"]) if cny is not None and rate else None
+    out["cny_to_twd"] = {k: rate[k] for k in ("rate", "date", "source")} if rate else None
+    out["notes"] = [TAOBAO_NOTE] + ([] if rate else ["The exchange rate was not available; price_twd is empty."])
+    return out
 TAOBAO_SORT = {"default": None, "sales": "sale-desc", "price-asc": "price-asc", "price-desc": "price-desc"}
 
 
+TAOBAO_BLOCK = ("FAIL_SYS_USER_VALIDATE", "RGV587", "punish")
+
+
 async def _search_taobao(endpoint: str, query: str, limit: int, sort: str) -> dict:
-    params = {"q": query, "page": "1", "tab": "all"}
+    searched = to_mainland(query)
+    params = {"q": searched, "page": "1", "tab": "all"}
     if TAOBAO_SORT.get(sort):
         params["sort"] = TAOBAO_SORT[sort]
-    url = "https://s.taobao.com/search?" + urllib.parse.urlencode(params)
+    # quote, not quote_plus: Taobao reads a + in the query as part of the words.
+    url = "https://s.taobao.com/search?" + urllib.parse.urlencode(params, quote_via=urllib.parse.quote)
     pw, browser, ctx = await _open(endpoint)
     page = await ctx.new_page()
     try:
-        got = await _tb_page(page, url, (SEARCH_API,))
+        got = await _tb_page(page, url, (SEARCH_API,), accept=lambda j: bool((j.get("data") or {}).get("itemsArray")))
         problem = await _tb_blocked(page)
+        bad = "; ".join(got.get("_bad") or [])
+        if not problem and any(k in bad for k in TAOBAO_BLOCK):
+            problem = "Taobao asked for a slider check before it would search"
         if problem:
-            fail(problem, hint="Taobao rate limits signed-in pages. Wait 15 minutes or ask the owner to pass the slider once in the kilo browser.")
+            fail(problem, why=bad or None,
+                 hint="Taobao rate limits signed-in pages. Wait 25 minutes, ask the owner to pass the slider once in the kilo browser, or use scope=shop (Google, no login).")
         j = got.get(SEARCH_API)
-        if not j:
-            fail("Taobao search returned no result list", why="; ".join(got.get("_bad") or []) or None,
-                 hint="Check that the kilo browser is still signed in to Taobao.")
-        data = j.get("data") or {}
+        data = (j or {}).get("data") or {}
         items = taobao_items(data)
         info = data.get("mainInfo") or {}
-        return {"query": query, "source": "s.taobao.com", "url": url, "sort": sort,
-                "total_pages": info.get("totalPage"), "results": items[:limit]}
+        out = {"query": query, "query_searched": searched, "source": "s.taobao.com", "url": url, "sort": sort,
+               "total_pages": info.get("totalPage"), "results": items[:limit]}
+        if not j:
+            out["note"] = "Taobao answered without listings. Try fewer words, or the model number alone."
+        return with_twd(out)
     finally:
         await page.close()
         await _close(pw, browser)
 
 
 async def _search(endpoint: str, query: str, scope: str, limit: int, lang: str) -> dict:
-    q = f"{query} {SHOP_SITES}" if scope == "shop" else query
+    searched = to_mainland(query) if scope == "shop" else query
+    q = f"{searched} {SHOP_SITES}" if scope == "shop" else query
     url = "https://www.google.com/search?" + urllib.parse.urlencode({"q": q, "hl": lang})
     pw, browser, ctx = await _open(endpoint)
     page = await ctx.new_page()
@@ -493,7 +570,14 @@ async def _search(endpoint: str, query: str, scope: str, limit: int, lang: str) 
         m = re.search(r"AI (?:摘要|Overview)\s*(.{40,1500}?)(?:\n\n|顯示更多|Show more)", body, re.S)
         if m:
             overview = _clean(m.group(1))
-        return {"query": q, "results": uniq[:limit], "ai_overview": overview}
+        out = {"query": q, "results": uniq[:limit], "ai_overview": overview}
+        if scope == "shop":
+            out["query_searched"] = searched
+            for r in out["results"]:
+                m = re.search(r"[¥￥]\s*(\d+(?:\.\d+)?)", f"{r['title']} {r['snippet']}")
+                r["price"] = m.group(1) if m else None
+            out = with_twd(out)
+        return out
     finally:
         await page.close()
         await _close(pw, browser)
@@ -1327,6 +1411,9 @@ def shop(
         emit({"site": site, "url": canon, **data})
         return
     if site == "shopee":
+        if os.environ.get("WEB_SHOP_SHOPEE") != "1":
+            emit({"site": site, "url": canon, "blocked": "Shopee reading is off until the owner allows it (WEB_SHOP_SHOPEE=1): it uses the owner's signed-in Safari on the Mac."})
+            return
         data = _shopee(canon, key)
     else:
         with Browser() as endpoint:

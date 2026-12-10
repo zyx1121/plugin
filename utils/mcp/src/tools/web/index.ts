@@ -21,7 +21,7 @@ export const webTools: ToolboxTool[] = [
   scriptTool({
     name: "web_search",
     description:
-      "Search Google, or Taobao itself, in a real signed-in browser. Use when the built-in search misses Chinese pages or shops. scope=taobao returns listings with item id, shown price, sales, shop and an ad flag; open one with web_read for its options and prices. Personal use: one query at a time.",
+      "Search Google, or Taobao itself, in a real browser. scope=taobao or shop: Taiwan words go out in mainland words (螢幕 to 屏幕), titles come back in both, prices in CNY with approximate TWD, plus a note on 集運. Pass model numbers and brands as written. One query at a time.",
     inputSchema: {
       query: z.string().describe("Search words."),
       scope: z
@@ -96,7 +96,7 @@ export const webTools: ToolboxTool[] = [
   scriptTool({
     name: "web_shop",
     description:
-      "Read 1 product page on momo, PChome 24h, Shopee, Taobao or Tmall: price, options, stock, shipping, seller, reviews with recent and low-star quotes. Only when the owner asks; URLs from the shop MCP search. Shopee opens in the owner's signed-in Safari. Never buys.",
+      "Read 1 product page on momo, PChome 24h, Shopee, Taobao or Tmall: price, options, stock, shipping, seller, reviews with recent and low-star quotes. Only when the owner asks; URLs from the shop MCP search. Shopee uses the owner's Safari, off unless WEB_SHOP_SHOPEE=1. Never buys.",
     inputSchema: {
       url: z.string().describe("Product URL on momo, PChome 24h, Shopee, Taobao or Tmall."),
     },
