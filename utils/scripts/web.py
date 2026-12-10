@@ -1296,12 +1296,12 @@ end run
 # then run JavaScript in it, or close it.
 SAFARI_TAB = r"""
 on run argv
-  set key to item 1 of argv
+  set itemKey to item 1 of argv
   set act to item 2 of argv
   tell application "Safari"
     set found to missing value
     repeat with t in tabs of window 1
-      if (URL of t) contains key then set found to t
+      if (URL of t) contains itemKey then set found to t
     end repeat
     if found is missing value then return "NO_TAB"
     if act is "close" then
@@ -1364,8 +1364,10 @@ def _shopee(url: str, key: str) -> dict:
                 fail("The Safari tab was not found", hint="The page may have redirected away from the product.")
             if i % 2 and raw:
                 data = json.loads(raw)
-                if "/buyer/login" in data.get("url", "") or "/verify/" in data.get("url", ""):
-                    return {"blocked": "Shopee asked Safari to sign in or pass a check. Ask the owner to open Shopee in Safari once."}
+                if "/buyer/login" in data.get("url", ""):
+                    return {"blocked": "Shopee sent Safari to its sign-in page. Ask the owner to sign in to Shopee in Safari once."}
+                if "/verify/" in data.get("url", ""):
+                    return {"blocked": "Shopee asked Safari to pass a check. Ask the owner to open Shopee in Safari and pass it once."}
                 if data.get("ready") == "complete" and "商品評價" in data.get("text", "") and i >= 7:
                     break
     finally:
