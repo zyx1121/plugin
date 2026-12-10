@@ -357,9 +357,11 @@ function fix(full: string, dry: boolean): { pr?: string; issue?: string; planned
     planned.push(`add Release Please (${type}, manifest ${seed})`);
   }
   // A missing community file means the owner's .github gives no default: a decision, not a copy.
-  const judgment = r.checks.filter((c) => !c.ok && (c.fix === "issue" || c.id.startsWith("community.")));
-  const backfill = bad.has("release.flow") && r.version && !r.latestRelease
-    ? `\n\nNo release exists yet. Merge with \`Release-As: ${r.version}\` in the squash commit body, so the first release pull request backfills v${r.version}.` : "";
+  const addsRelease = writes.some(([p]) => p.endsWith("release-please.yml"));
+  // The release PR settles release.version, so it is not an issue as well.
+  const judgment = r.checks.filter((c) => !c.ok && (c.fix === "issue" || c.id.startsWith("community.")) && !(addsRelease && c.id === "release.version"));
+  const backfill = bad.has("release.flow") && r.version && r.latestRelease?.replace(/^v/, "") !== r.version
+    ? `\n\nThe latest release (${r.latestRelease ?? "none"}) is not the version. Merge with \`Release-As: ${r.version}\` in the squash commit body, so the first release pull request backfills v${r.version}.` : "";
   const out: { pr?: string; issue?: string; planned: string[] } = { planned };
   if (judgment.length) planned.push(`issue: ${judgment.map((c) => c.id).join(", ")}`);
   if (dry) return out;
