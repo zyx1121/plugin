@@ -189,6 +189,10 @@ class Shopee(unittest.TestCase):
         self.assertIsNone(second["text"])
         self.assertEqual(second["reply"], "賣家回覆: 謝謝您的支持")
 
+    def test_counts(self):
+        self.assertEqual([web.shopee_count(x) for x in ("2.7萬", "1,541", "1.2k", "", None)],
+                         [27000, 1541, 1200, None, None])
+
     def test_list_price(self):
         self.assertEqual(web.shopee_list_price(web.shopee_body(SHOPEE_PAGE, TITLE)), 120)
 
