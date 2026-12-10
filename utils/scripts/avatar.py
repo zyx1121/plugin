@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["typer", "rich", "pillow", "numpy"]
 # ///
-"""Character avatar toolbox: candidates, state stills, seamless loops, bundle check, publish.
+"""Character avatar toolbox: candidates, state stills, looping clips, bundle check, publish.
 
 Generation goes through the `higgsfield` CLI (signed in once per host). Every
 local step (compositing, background colour, loop seam, encoding, validation)
@@ -403,7 +403,7 @@ def loop(
     seconds: int = typer.Option(4, min=3, max=4, help="Generated length; the loop keeps all of it."),
     model: str = typer.Option(LOOP_MODEL),
 ) -> None:
-    """Animate one state's still into a seamless loop (first frame = last frame = still) and add it to the manifest."""
+    """Animate one state's still into a loop that ends where it starts (first frame = last frame = still) and add it to the manifest."""
     m = _manifest(bundle)
     entry = m.get("states", {}).get(state)
     if not entry or not entry.get("still"):

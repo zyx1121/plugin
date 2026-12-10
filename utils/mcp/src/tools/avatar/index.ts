@@ -73,7 +73,7 @@ export const avatarTools: ToolboxTool[] = [
   scriptTool({
     name: "avatar_loop",
     description:
-      "Animate one state's still into a 512 px seamless loop (first frame = still, eased back at the end), encode under 1 MB and add it to the manifest. One state per call; takes a few minutes. Spends credits.",
+      "Animate one state's still into a 512 px loop that ends where it starts (first frame = still, eased back at the end), encode under 1 MB and add it to the manifest. One state per call; takes a few minutes. Spends credits.",
     inputSchema: {
       bundle: z.string().describe("Bundle folder."),
       state: states.describe("State to animate."),

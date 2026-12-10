@@ -1,6 +1,6 @@
 ---
 name: avatar
-description: "Make a character avatar for an agent or app from a sentence or a reference image: candidates, the owner's pick, state stills (idle, working, waiting, sleeping), seamless loops and an installable bundle. Use when someone wants a mascot or a status avatar. Triggers on '做頭像', '角色頭像', '做個角色', '頭像動畫', 'avatar', 'make me an avatar', 'character avatar', 'mascot', 'status avatar'. NOT a photoreal picture; that's photo-realism. NOT a 3D model or an icon set."
+description: "Make a character avatar for an agent or app from a sentence or a reference image: candidates, the owner's pick, state stills (idle, working, waiting, sleeping), looping clips and an installable bundle. Use when someone wants a mascot or a status avatar. Triggers on '做頭像', '角色頭像', '做個角色', '頭像動畫', 'avatar', 'make me an avatar', 'character avatar', 'mascot', 'status avatar'. NOT a photoreal picture; that's photo-realism. NOT a 3D model or an icon set."
 ---
 
 # Avatar
