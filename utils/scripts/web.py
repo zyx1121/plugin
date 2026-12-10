@@ -1354,6 +1354,15 @@ def shopee_body(text: str, title: Optional[str]) -> str:
 SHOPEE_ONLINE = re.compile(r"^(在線上|.*前上線)$")
 
 
+def shopee_count(s: Optional[str]) -> Optional[int]:
+    """Shopee counts: '4,771', '2.7萬' or '1.2k'."""
+    m = re.match(r"([\d,.]+)\s*(萬|千|k|K)?", (s or "").strip())
+    if not m:
+        return None
+    n = float(m.group(1).replace(",", ""))
+    return int(round(n * {"萬": 10000, "千": 1000, "k": 1000, "K": 1000}.get(m.group(2) or "", 1)))
+
+
 def shopee_seller(body: str) -> dict:
     """The shop card: name, online status, then label and value lines."""
     out: dict = {"name": None, "rating": None, "response_rate": None, "years": None, "followers": None,
@@ -1370,13 +1379,13 @@ def shopee_seller(body: str) -> dict:
     def val(label: str) -> Optional[str]:
         return lines[lines.index(label) + 1] if label in lines[:-1] else None
 
-    out["ratings"] = _int((val("商品評價") or "").replace(",", ""))
+    out["ratings"] = shopee_count(val("商品評價"))
     out["response_rate"] = val("聊聊回應率")
     years = re.match(r"(\d+)\s*年", val("加入時間") or "")
     out["years"] = int(years.group(1)) if years else None
-    out["products"] = _int((val("商品") or "").replace(",", ""))
+    out["products"] = shopee_count(val("商品"))
     out["response_time"] = val("回應速度")
-    out["followers"] = _int((val("粉絲") or "").replace(",", ""))
+    out["followers"] = shopee_count(val("粉絲"))
     return out
 
 
