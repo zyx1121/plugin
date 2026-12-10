@@ -127,12 +127,12 @@ describe("declared requirements", () => {
   });
 
   test("a Linux host keeps every remaining portable family", async () => {
-    const linux = hostWith(["platform:linux", "binary:uv", "binary:ssh", "ssh:pve"]);
+    const linux = hostWith(["platform:linux", "binary:uv", "binary:ssh", "ssh:pve", "binary:higgsfield", "binary:ffmpeg", "binary:ffprobe"]);
 
     const { registered, hidden } = await selectRunnableTools(allTools, { check: linux });
     const families = (tools: string[]) => [...new Set(tools.map((name) => name.split("_")[0]))].sort();
 
-    expect(families(registered.map((tool) => tool.name))).toEqual(["gmaps", "pdf", "utils", "web"]);
+    expect(families(registered.map((tool) => tool.name))).toEqual(["avatar", "gmaps", "pdf", "utils", "web"]);
     expect(hidden).toEqual([]);
   });
 });

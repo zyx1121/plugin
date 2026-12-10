@@ -18,8 +18,8 @@ describe("native tool registry", () => {
   test("exposes only the selected agent-toolbox domains", () => {
     const domains = new Set(allTools.map((tool) => tool.name.split("_")[0]));
 
-    expect([...domains].sort()).toEqual(["gmaps", "pdf", "utils", "web"]);
-    expect(allTools).toHaveLength(14);
+    expect([...domains].sort()).toEqual(["avatar", "gmaps", "pdf", "utils", "web"]);
+    expect(allTools).toHaveLength(19);
   });
 
   test("tool names are unique and prefixed by their domain", () => {
@@ -27,7 +27,7 @@ describe("native tool registry", () => {
     expect(new Set(names).size).toBe(names.length);
 
     for (const name of names) {
-      expect(name).toMatch(/^(gmaps|pdf|utils|web)_/);
+      expect(name).toMatch(/^(avatar|gmaps|pdf|utils|web)_/);
     }
   });
 });

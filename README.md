@@ -27,7 +27,7 @@ Skills, agents and tools used to live in separate repos. Each machine then had a
 
 - **Skills**: house rules for project docs, academic writing, Next.js, the dev workflow and photorealistic image prompts.
 - **Worker agents**: `planner`, `surveyor` and `reviewer` return structured reports, not chat. `reviewer` tries to refute a claim before it counts, and the `dual-review` skill pairs it with a Codex review for high-risk changes. `gemini` forwards a read-only question to Gemini 4 Hydrogen, which can also watch a local video or listen to an audio file. `copilot` forwards one to a model on the GitHub Copilot CLI (GPT-6.1 Sol by default). `surveyor` and `reviewer` grade each claim with the Admiralty Code.
-- **utils MCP server**: 11 tools for PDFs and Google Maps lists. The plugin registers the server for you.
+- **utils MCP server**: 19 tools for character avatars, PDFs, Google Maps lists and web reading. The plugin registers the server for you.
 - **Host-aware tools**: the server registers only the tools that this machine can run, and `utils_capabilities` reports the rest.
 
 ## Quick start
@@ -47,9 +47,9 @@ Codex gets the skills only: install `zyx@zyx1121` from [zyx1121/marketplace](htt
 
 | Part | Contents |
 |------|----------|
-| [skills/](skills/) | `academic-sentence`, `alint`, `apple-app`, `article`, `create-verify`, `dev-workflow`, `dual-review`, `egm-docs`, `human-voice`, `nextjs-dev`, `paper-revise`, `photo-realism`, `project-docs`, `simple-first`, `task-web`, `video`, `xiao-lin-shuo` |
+| [skills/](skills/) | `academic-sentence`, `alint`, `apple-app`, `avatar`, `article`, `create-verify`, `dev-workflow`, `dual-review`, `egm-docs`, `human-voice`, `nextjs-dev`, `paper-revise`, `photo-realism`, `project-docs`, `simple-first`, `task-web`, `video`, `xiao-lin-shuo` |
 | [agents/](agents/) | `planner`, `surveyor`, `reviewer`, `gemini`, `copilot`, `alint`, `utils-promoter` |
-| [utils/](utils/) | MCP tools: `pdf_*` (9), `gmaps_get_list`, `web_*` (3), `utils_capabilities` |
+| [utils/](utils/) | MCP tools: `avatar_*` (5), `pdf_*` (9), `gmaps_get_list`, `web_*` (3), `utils_capabilities` |
 | [decisions/](decisions/) | ADRs for each merge, extraction and retirement |
 
 Skills load when a request matches their description. Agents run through the Agent tool as `zyx:<name>`.
@@ -76,7 +76,7 @@ No secrets. A local clone as the marketplace serves skill edits after `git pull`
 
 Facts for coding agents and LLM tools. The rules for changing the code are in [AGENTS.md](AGENTS.md).
 
-- **Summary**: Claude Code plugin `zyx` with 16 skills, 5 worker agents and a bundled stdio MCP server (`utils`, 11 tools).
+- **Summary**: Claude Code plugin `zyx` with 17 skills, 5 worker agents and a bundled stdio MCP server (`utils`, 19 tools).
 - **Type**: plugin
 - **Interfaces**: skills `zyx:<skill>`, agents `zyx:<agent>`, MCP tools `mcp__plugin_zyx_utils__<tool>`
 - **Install**: `claude plugin marketplace add zyx1121/plugin && claude plugin install zyx@zyx`
