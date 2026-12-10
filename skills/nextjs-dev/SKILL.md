@@ -78,6 +78,8 @@ description: "Loki 的 Next.js 16 house style，從 16 個真實 repo 抽出來�
 15. [perf] 重活不放在請求的主執行緒：PDF 解析、轉檔、OCR、圖片解碼放子程序(時間上限、記憶體上限、同時數上限，env 只給必要的)，或丟給 runner 佇列。參考 NYCU-WinLab/portal `lib/pdf-sign/isolated.ts`。上傳走 server action 時設 `experimental.serverActions.bodySizeLimit`。
 16. [perf] client bundle 只帶這頁要的：three.js、編輯器、地圖這類大件用 `next/dynamic`(`ssr: false` 只給碰 `window` 的)；motion 用 `LazyMotion strict` + `m.*`；公開內容頁用 `force-static` 或 `revalidate`(ISR)，不要整站 `force-dynamic`。
 17. [perf] 頁面慢先量再改：server span（OTel → Sensorium）、網路（`curl -w` 看 connect / TTFB）、client（是否 prefetch、進場動畫是否每次切頁重播）分開量，找到慢在哪一段才動手。不憑感覺上快取。
+18. 版面數字只來自 token：共用元件(`components/`、registry)不寫 `p-[18px]`、`style={{ width: 640 }}` 這種字面值，依螢幕變的值放 theme 的 breakpoint 或 container query。內文寬度上限 `max-w-measure`(36 個中文字)，視窗多寬都一樣。alint `web-layout-literals`、`readable-line-width` 檢查。
+19. 輸入方式分開處理並測試：Enter 送出的欄位在選字時不送出(`isComposing || keyCode === 229`，Safari 要後者)；hover 才出現的東西也要能 focus 與觸控；觸控目標至少 40px；底部固定的輸入框避開軟體鍵盤與 safe area。alint `ime-enter-guard`、`input-method-differences` 檢查，pw 送 composition 與 keydown 事件實測。
 
 ---
 

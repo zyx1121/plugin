@@ -32,7 +32,7 @@ test("globs", () => {
 });
 
 test("every rule parses", () => {
-  assert.equal(rules.length, 19);
+  assert.equal(rules.length, 24);
   for (const rule of rules) assert.ok(["grep", "model", "path"].includes(rule.engine));
 });
 
@@ -322,4 +322,70 @@ test("corner rules go to the model for shell repos only", () => {
   }
   const without = run({ rules, diff: d, exists: () => false });
   for (const id of ids) assert.ok(!without.model.some((m) => m.id === id));
+});
+
+test("swift layout metrics in shared views", () => {
+  const added = [
+    "Color.clear.frame(height: 24)",
+    "#if os(iOS)",
+    ".padding(.horizontal, 12)",
+    ".font(.system(size: 15))",
+    "Rectangle().frame(width: 1)",
+    "Color.clear.frame(height: ChatMetrics.end)",
+  ];
+  const out = run({
+    rules,
+    diff: [diff("Chat/ChatBubble.swift", ...added), diff("Chat/Platform/ChatMetrics.swift", ...added)].join("\n"),
+    exists: () => true,
+  });
+  assert.deepEqual(hits(out, "swift-layout-metrics"), [
+    "Chat/ChatBubble.swift:11",
+    "Chat/ChatBubble.swift:12",
+    "Chat/ChatBubble.swift:13",
+    "Chat/ChatBubble.swift:14",
+  ]);
+});
+
+test("web layout literals in components, not tokens", () => {
+  const added = [
+    '<div className="max-w-[640px] p-[18px]">',
+    "<div style={{ width: 640 }}>",
+    "  padding: 24px;",
+    '<div className="max-w-measure p-4 h-[1px] w-[calc(100%-2rem)]">',
+    '<div style={{ height: "100%", minHeight: "70svh" }}>',
+    'matchMedia("(min-width: 1024px)")',
+    "  --gutter: 12px;",
+  ];
+  const out = run({
+    rules,
+    diff: [diff("components/card.tsx", ...added), diff("app/globals.css", ...added)].join("\n"),
+    exists: () => true,
+  });
+  assert.deepEqual(hits(out, "web-layout-literals"), [
+    "components/card.tsx:11",
+    "components/card.tsx:12",
+    "components/card.tsx:13",
+  ]);
+});
+
+test("enter needs a composition check on the same line", () => {
+  const out = run({
+    rules,
+    diff: [
+      diff(
+        "components/composer.tsx",
+        'if (event.key === "Enter" && !event.shiftKey) send()',
+        "if (e.keyCode === 13) send()",
+        'if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) send()',
+        'if (event.key === "Escape") close()'
+      ),
+      diff("Chat/Field.swift", ".onKeyPress(.return) { send(); return .handled }", "if event.keyCode == 36, !hasMarkedText() { send() }"),
+    ].join("\n"),
+    exists: () => true,
+  });
+  assert.deepEqual(hits(out, "ime-enter-guard"), [
+    "components/composer.tsx:11",
+    "components/composer.tsx:12",
+    "Chat/Field.swift:11",
+  ]);
 });
