@@ -167,6 +167,11 @@ export function annotations({ grep, model }) {
 }
 
 /** Rules, the diff against the merge base and the result for a repo. */
+// Files marked generated in .gitattributes (`linguist-generated` or
+// `linguist-generated=true`), such as a committed bundle, are build output:
+// no rule judges them, and the model check would only hit its size limit.
+export const SKIP_GENERATED = ["--", ".", ":(exclude,attr:linguist-generated=true)", ":(exclude,attr:linguist-generated)"];
+
 export function collect({ repo, base, ci = false }) {
   const mergeBase = execFileSync("git", ["-C", repo, "merge-base", base, "HEAD"], {
     encoding: "utf8",
@@ -183,14 +188,14 @@ export function collect({ repo, base, ci = false }) {
   // The working tree against the merge base, so uncommitted work counts too.
   const diff = execFileSync(
     "git",
-    ["-C", repo, "diff", "--unified=0", "--no-color", "--no-ext-diff", mergeBase],
+    ["-C", repo, "diff", "--unified=0", "--no-color", "--no-ext-diff", mergeBase, ...SKIP_GENERATED],
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }
   );
   // New files that are not staged yet are not in that diff: add each as a
   // diff from /dev/null. `git diff --no-index` exits 1 when files differ.
   const untracked = execFileSync(
     "git",
-    ["-C", repo, "ls-files", "--others", "--exclude-standard"],
+    ["-C", repo, "ls-files", "--others", "--exclude-standard", ...SKIP_GENERATED],
     { encoding: "utf8" }
   )
     .split("\n")
