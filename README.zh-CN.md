@@ -49,9 +49,9 @@ Codex 只能获得 skill：从 [zyx1121/marketplace](https://github.com/zyx1121/
 
 | 部分 | 内容 |
 |------|------|
-| [skills/](skills/) | `academic-sentence`、`alint`、`apple-app`、`article`、`create-verify`、`dev-workflow`、`dual-review`、`egm-docs`、`human-voice`、`nextjs-dev`、`paper-revise`、`photo-realism`、`project-docs`、`simple-first`、`task-web`、`video`、`xiao-lin-shuo` |
+| [skills/](skills/) | `academic-sentence`、`alint`、`apple-app`、`avatar`、`article`、`create-verify`、`dev-workflow`、`dual-review`、`egm-docs`、`human-voice`、`nextjs-dev`、`paper-revise`、`photo-realism`、`project-docs`、`simple-first`、`task-web`、`video`、`xiao-lin-shuo` |
 | [agents/](agents/) | `planner`、`surveyor`、`reviewer`、`gemini`、`copilot`、`alint`、`utils-promoter` |
-| [utils/](utils/) | MCP 工具：`pdf_*`(9 个)、`gmaps_get_list`、`utils_capabilities` |
+| [utils/](utils/) | MCP 工具：`avatar_*`(5 个)、`pdf_*`(9 个)、`gmaps_get_list`、`web_*`(3 个)、`utils_capabilities` |
 | [decisions/](decisions/) | 每次合并、拆分与退役的 ADR |
 
 请求符合 skill 的描述时，skill 会自动加载。agent 通过 Agent 工具以 `zyx:<name>` 运行。
