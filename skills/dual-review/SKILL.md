@@ -158,8 +158,8 @@ which copies the scripts to `~/.local/share/nightly-review`.
   security finding in a public repo gets no issue: it stays in the run's
   `held.jsonl` on kilo and the summary points at it. The cursor moves only
   after every issue is filed. No fix PRs yet.
-- Cost: the summary reports Claude spend (API equivalent) and Codex tokens.
-  Caps: Claude 30 USD and Codex 6M tokens a night, 6 USD of Claude a repo.
+- Cost: the summary reports Claude spend (API equivalent) and Codex tokens (uncached input plus output).
+  Caps: Claude 30 USD and Codex 3M uncached tokens a night, 6 USD of Claude a repo.
   Over a cap, the lowest-risk repos left wait for the next pass with their
   cursors unmoved.
 - Report: one short summary to home through `kilo-report`, nothing when

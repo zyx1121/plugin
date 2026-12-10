@@ -24,7 +24,7 @@ FIRST_START=${NIGHTLY_FIRST_START:-"2026-12-10T00:00:00+08:00"}
 ACCOUNTS=${NIGHTLY_CLAUDE_ACCOUNTS:-"claude@winlab.tw loki@winlab.tw default"}
 CLAUDE_MODEL=${NIGHTLY_CLAUDE_MODEL:-opus}
 CAP_USD=${NIGHTLY_CAP_CLAUDE_USD:-30}
-CAP_CODEX=${NIGHTLY_CAP_CODEX_TOKENS:-6000000}
+CAP_CODEX=${NIGHTLY_CAP_CODEX_TOKENS:-3000000}  # uncached input plus output
 REPO_USD=${NIGHTLY_REPO_CLAUDE_USD:-6}
 MAX_ISSUES_REPO=${NIGHTLY_MAX_ISSUES_REPO:-3}
 MAX_ISSUES_NIGHT=${NIGHTLY_MAX_ISSUES_NIGHT:-12}
@@ -205,7 +205,7 @@ Every finding needs a concrete failure (the input or state, and the wrong result
   else log "$repo: codex leg failed: $(tail -c 400 "$out/codex.err" | tr '\n' ' ')"; fi
 
   usd=$(jq -r '.total_cost_usd // 0' "$out/claude.raw.json" 2>/dev/null || echo 0)
-  ctok=$(jq -r '(.usage.input_tokens // 0) + (.usage.output_tokens // 0)' "$out/codex.json" 2>/dev/null || echo 0)
+  ctok=$(jq -r '(.usage.input_tokens // 0) - (.usage.cached_input_tokens // 0) + (.usage.output_tokens // 0)' "$out/codex.json" 2>/dev/null || echo 0)
 
   if [[ $claude_ok == 0 && $codex_ok == 0 ]]; then
     log "$repo: both legs failed, carried to the next pass"
@@ -330,7 +330,7 @@ failed=$(awk -F'\t' '$2 == "failed" {printf "%s%s", (c++ ? "、" : ""), $1}' "$r
 msg="夜間審查 $night：審了 $reviewed 個 repo，Act on 共 $total_act 項（$per_repo），開了 $total_filed 個 issue（label $LABEL）。"
 [[ -n $worst ]] && msg+="最嚴重：$worst。"
 (( total_held > 0 )) && msg+="另有 $total_held 項沒開 issue（公開 repo 的安全項或超過上限），細節在 kilo $run/held.jsonl。"
-msg+="花費：Claude \$$(printf '%.2f' "$spent_usd")（API 等價，上限 \$$CAP_USD），Codex $(( spent_codex / 1000 ))k token（上限 $(( CAP_CODEX / 1000 ))k）。"
+msg+="花費：Claude \$$(printf '%.2f' "$spent_usd")（API 等價，上限 \$$CAP_USD），Codex $(( spent_codex / 1000 ))k 非快取 token（上限 $(( CAP_CODEX / 1000 ))k）。"
 [[ -n $failed ]] && msg+="沒審成、下次重審：$failed。"
 (( ${#deferred[@]} > 0 )) && msg+="超過上限、延到下次：${deferred[*]}。"
 echo "$msg" > "$run/summary.txt"
