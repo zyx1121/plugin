@@ -50,7 +50,7 @@ macOS automation and Uber Eats moved to
 [`ubereats@zyx1121`](https://github.com/zyx1121/ubereats) in zyx 0.27.0.
 Install both before updating zyx. This toolbox had 13 tools at that release.
 
-`md2slide` retired in zyx 0.59.0 (ADR-0026). This toolbox had 11 tools then. The `avatar_*` domain arrived in zyx 0.73.0; it now has 19 tools.
+`md2slide` retired in zyx 0.59.0 (ADR-0026). This toolbox had 11 tools then. The `avatar_*` domain arrived in zyx 0.73.0; it now has 20 tools.
 
 ## Tool contracts
 

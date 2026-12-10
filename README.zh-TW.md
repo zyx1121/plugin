@@ -20,7 +20,7 @@
 {"host":{"platform":"darwin","arch":"arm64"},"registered":["utils_capabilities",
 "gmaps_get_list","pdf_info","pdf_extract_text",
 "pdf_extract_comments","pdf_compress","pdf_decrypt","pdf_merge","pdf_split",
-"pdf_rotate","pdf_render","web_search","web_read","web_get_paper"],"hidden":[]}
+"pdf_rotate","pdf_render","web_search","web_read","web_get_paper","web_shop"],"hidden":[]}
 ```
 
 skill、agent 和工具以前分散在不同 repo，每台機器裝到的組合都不一樣。這個 plugin 把它們收進同一個 repo、同一個命名空間 `zyx:*`，裝一次每台機器就一致。每次結構調整都在 [decisions/](decisions/) 留一份 ADR。
@@ -49,9 +49,9 @@ Codex 只拿得到 skill：從 [zyx1121/marketplace](https://github.com/zyx1121/
 
 | 部分 | 內容 |
 |------|------|
-| [skills/](skills/) | `academic-sentence`、`alint`、`apple-app`、`avatar`、`article`、`create-verify`、`dev-workflow`、`dual-review`、`egm-docs`、`human-voice`、`nextjs-dev`、`paper-revise`、`photo-realism`、`project-docs`、`simple-first`、`task-web`、`video`、`xiao-lin-shuo` |
+| [skills/](skills/) | `academic-sentence`、`alint`、`apple-app`、`avatar`、`article`、`create-verify`、`dev-workflow`、`dual-review`、`egm-docs`、`human-voice`、`nextjs-dev`、`paper-revise`、`photo-realism`、`project-docs`、`shop`、`simple-first`、`task-web`、`video`、`xiao-lin-shuo` |
 | [agents/](agents/) | `planner`、`surveyor`、`reviewer`、`gemini`、`copilot`、`alint`、`utils-promoter` |
-| [utils/](utils/) | MCP 工具：`avatar_*`(5 個)、`pdf_*`(9 個)、`gmaps_get_list`、`web_*`(3 個)、`utils_capabilities` |
+| [utils/](utils/) | MCP 工具：`avatar_*`(5 個)、`pdf_*`(9 個)、`gmaps_get_list`、`web_*`(4 個)、`utils_capabilities` |
 | [decisions/](decisions/) | 每次合併、拆出與退役的 ADR |
 
 請求符合 skill 的描述時，skill 會自動載入。agent 透過 Agent 工具以 `zyx:<name>` 執行。
