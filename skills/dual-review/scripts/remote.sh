@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs on the sandbox host, fed through `ssh sandbox bash -s` by review.sh.
 # Every argument arrives base64-encoded, so ssh never re-parses user data:
-#   model repo branch sha base round effort intent schema review_id proxy relay hosts
+#   model repo branch sha base round effort intent schema review_id proxy relay hosts [from]
+# With from (a sha), the review covers the merged range from..sha on base.
 # All work happens inside main(), so bash has read the whole script before
 # any child process can touch stdin.
 set -euo pipefail
@@ -19,8 +20,9 @@ main() {
   }
   d() { printf '%s' "$1" | base64 -d; }
 
-  [[ $# -eq 13 ]] || die "expected 13 arguments, got $#"
-  local model repo branch sha base round effort intent rid
+  [[ $# -eq 13 || $# -eq 14 ]] || die "expected 13 or 14 arguments, got $#"
+  local model repo branch sha base round effort intent rid from=
+  [[ $# -eq 14 ]] && from=$(d "${14}")
   model=$(d "$1") repo=$(d "$2") branch=$(d "$3") sha=$(d "$4")
   base=$(d "$5") round=$(d "$6") effort=$(d "$7") intent=$(d "$8") rid=$(d "${10}")
 
@@ -33,6 +35,7 @@ main() {
   [[ $effort =~ ^(low|medium|high|xhigh)$ ]] || die "bad effort"
   [[ -n $intent ]] || die "empty intent"
   [[ $rid =~ ^[A-Za-z0-9_.-]{1,64}$ ]] || die "bad review id"
+  [[ -z $from || ( $from =~ ^[0-9a-f]{40}$ && $round == 1 ) ]] || die "bad from"
 
   # One dir per branch and review: a readable slug plus a hash of repo, branch
   # and review id, so feat/a and feat-a differ and two reviews of one branch
@@ -116,12 +119,24 @@ main() {
   # the diff never needs a lazy fetch, which would need credentials the jail hides.
   rm -rf -- "$src"
   gh repo clone "$repo" "$src" -- -q </dev/null >&2 || die "clone of $repo failed"
-  git -C "$src" fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" "$sha" </dev/null \
+  git -C "$src" fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" "$sha" ${from:+"$from"} </dev/null \
     || die "fetch failed: base must be a branch on origin"
   git -C "$src" checkout -q --detach "$sha" || die "commit $sha not found on origin"
 
   local prompt
-  if [[ $round == 1 ]]; then
+  if [[ -n $from ]]; then
+    prompt="You are an adversarial code reviewer for $repo. These commits are already merged to $base; review them together as one change, from $from to $sha (HEAD). Try to break them; do not praise them.
+
+What was merged:
+$intent
+
+Start with: git log --oneline $from..HEAD and git diff --stat $from..HEAD, then read the diff. Review high-risk areas first and hardest: auth, permissions and secrets; migrations, deletes and save paths; the lab door; money; email; writes to third-party systems; DNS and certificates.
+
+This checkout is disposable and you run in a jail: you may read files, run commands and tests, and edit files to prove an exploit or a fix. Nothing you change is kept. Do not push and do not call external services the project talks to.
+
+Look for: security holes, data loss or corruption, wrong external side effects, broken existing behavior, crashes on common paths, and claims the code does not back up. Skip style, wording, formatting and lint; CI owns those. Rate each finding against today's real users and data: a path production cannot reach is not blocking.
+Every finding needs a concrete failure: the input or state, and the wrong result. Prefer findings you reproduced. Put the file path relative to the repo root and the line at HEAD. Mark every finding status \"new\". Give verdict \"fail\" if any finding is blocking."
+  elif [[ $round == 1 ]]; then
     prompt="You are an adversarial code reviewer for $repo, branch $branch at commit $sha. Try to break the change; do not praise it.
 
 Intent from the author:
@@ -225,6 +240,11 @@ For each finding from your previous review, set status \"fixed\" or \"still_open
       jq -s -r 'map(select(.type == "item.completed" and .item.type == "agent_message")) | last | .item.text // empty' \
         "$state/events.jsonl" > "$state/out.json"
       local tid; tid=$(jq -r 'select(.type == "thread.started") | .thread_id' "$state/events.jsonl" | head -1)
+      # Token use for the nightly cost cap: the sum over the run's turns.
+      jq -s '[.[] | select(.type == "turn.completed") | .usage // {}]
+        | {input_tokens: (map(.input_tokens // 0) | add // 0), cached_input_tokens: (map(.cached_input_tokens // 0) | add // 0),
+           output_tokens: (map(.output_tokens // 0) | add // 0)}' "$state/events.jsonl" > "$state/usage.json" 2>/dev/null \
+        || echo '{}' > "$state/usage.json"
       ;;
   esac
 
@@ -240,7 +260,10 @@ For each finding from your previous review, set status \"fixed\" or \"still_open
     "$state/out.json" >/dev/null 2>&1 || die "$model returned no valid report: $(head -c 2000 "$state/out.json")"
   # Publish the session id only after a valid report, so round 2 resumes this run.
   [[ -n ${tid:-} && ${tid:-} != null ]] && printf '%s\n' "$tid" > "$state/id"
-  jq -c --arg m "$model" --arg s "$sha" --argjson r "$round" '. + {model: $m, sha: $s, round: $r}' "$state/out.json"
+  local usage='{}'
+  [[ -s $state/usage.json ]] && usage=$(cat "$state/usage.json")
+  jq -c --arg m "$model" --arg s "$sha" --argjson r "$round" --argjson u "$usage" \
+    '. + {model: $m, sha: $s, round: $r, usage: $u}' "$state/out.json"
 }
 
 main "$@"

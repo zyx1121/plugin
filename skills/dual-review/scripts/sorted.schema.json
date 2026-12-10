@@ -1,0 +1,56 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["act_on", "consider", "noted", "dismissed"],
+  "properties": {
+    "act_on": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "file", "line", "commit", "failure", "fix", "raised_by", "security", "rank"],
+        "properties": {
+          "title": { "type": "string" },
+          "file": { "type": "string" },
+          "line": { "type": "integer" },
+          "commit": { "type": "string" },
+          "failure": { "type": "string" },
+          "fix": { "type": "string" },
+          "raised_by": { "type": "array", "items": { "type": "string", "enum": ["claude", "codex"] } },
+          "security": { "type": "boolean" },
+          "rank": { "type": "integer" }
+        }
+      }
+    },
+    "consider": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "file", "line", "note"],
+        "properties": {
+          "title": { "type": "string" },
+          "file": { "type": "string" },
+          "line": { "type": "integer" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "noted": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "dismissed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "reason"],
+        "properties": {
+          "title": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+[Unit]
+Description=Nightly two-model review of everything merged since the last pass
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/nightly-review/nightly.sh
+# kilo is small: one repo at a time, one Claude process here, Codex on the sandbox.
+MemoryMax=2500M
+Nice=10
+TimeoutStartSec=6h

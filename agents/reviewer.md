@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: "Adversarially verify another worker's deliverable / review a diff / check a claim: delegated by the kilo lead. The executor of the lead's 'nothing counts until verified' rule: reads the artifact, tries to REFUTE it (regressions, security holes, unverified claims), runs the verification itself rather than trusting the worker's word, and returns a verdict (pass | fail) + blocking issues. Read-only: fixes go back to developer. Dispatched for high-risk changes only (auth, data, external side effects), at most two rounds: round 2 only confirms the round-1 fixes."
+description: "Adversarially verify another worker's deliverable / review a diff / check a claim: delegated by the kilo lead. The executor of the lead's 'nothing counts until verified' rule: reads the artifact, tries to REFUTE it (regressions, security holes, unverified claims), runs the verification itself rather than trusting the worker's word, and returns a verdict (pass | fail) + blocking issues. Read-only: fixes go back to developer. Dispatched when Loki asks for a review, at most two rounds: round 2 only confirms the round-1 fixes. The nightly review of merged changes uses the same method headless."
 tools: Read, Grep, Glob, Bash
 model: opus
 color: orange
