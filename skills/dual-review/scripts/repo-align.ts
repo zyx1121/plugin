@@ -44,6 +44,7 @@ type Repo = {
   ci: string | null;
   ciFile: string | null;
   ciText: string;
+  prettier: boolean;
   checks: Check[];
   drift: string[];
 };
@@ -203,7 +204,7 @@ function assess(r: any): Repo {
     repo: r.nameWithOwner, visibility: r.visibility, fork: r.isFork, parent: r.parent?.nameWithOwner ?? null,
     archived: r.isArchived, pushedAt: r.pushedAt, stars: r.stargazerCount, description: desc, topics,
     homepage: r.homepageUrl ?? "", license: r.licenseInfo?.spdxId ?? null, openIssues: r.issues.totalCount,
-    openPRs: r.pullRequests.totalCount, version, versionFile, latestRelease: latest, releaseFlow, ci, ciFile: ciWf?.name ?? null, ciText: ciWf?.text ?? "", checks,
+    openPRs: r.pullRequests.totalCount, version, versionFile, latestRelease: latest, releaseFlow, ci, ciFile: ciWf?.name ?? null, ciText: ciWf?.text ?? "", prettier: /prettier/.test(r.pkg?.text ?? ""), checks,
     drift: checks.filter((c) => !c.ok).map((c) => c.id),
   };
 }
@@ -354,6 +355,13 @@ function fix(full: string, dry: boolean): { pr?: string; issue?: string; planned
     writes.push(["release-please-config.json", releaseConfig(type)]);
     const seed = r.latestRelease ? r.latestRelease.replace(/^v/, "") : r.version;
     writes.push([".release-please-manifest.json", JSON.stringify({ ".": seed }) + "\n"]);
+    // Release Please writes its manifest as compact JSON, which a Prettier check rejects.
+    if (r.prettier) {
+      let ignore = "";
+      try { ignore = Buffer.from(gh(["api", `repos/${full}/contents/.prettierignore`, "--jq", ".content"]), "base64").toString(); } catch {}
+      const add = [".release-please-manifest.json", "CHANGELOG.md"].filter((f) => !ignore.split("\n").includes(f));
+      if (add.length) writes.push([".prettierignore", `${ignore}${ignore && !ignore.endsWith("\n") ? "\n" : ""}# Release Please writes these; its JSON is compact.\n${add.join("\n")}\n`]);
+    }
     planned.push(`add Release Please (${type}, manifest ${seed})`);
   }
   // A missing community file means the owner's .github gives no default: a decision, not a copy.
@@ -410,7 +418,7 @@ const dry = rest.includes("--dry-run");
 const args = rest.filter((a) => !a.startsWith("--"));
 
 function print(repos: Repo[]) {
-  if (json) { for (const { ciText, ...r } of repos) console.log(JSON.stringify(r)); return; }
+  if (json) { for (const { ciText, prettier, ...r } of repos) console.log(JSON.stringify(r)); return; }
   for (const r of repos) console.log(`${r.repo}\t${r.visibility}\t${r.drift.length ? r.drift.join(",") : "aligned"}`);
 }
 
