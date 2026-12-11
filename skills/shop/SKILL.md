@@ -9,6 +9,7 @@ Two tool sets do the work:
 
 - The `shop` MCP server: `search`, `item`, `history`, `watch`, `watches`, `unwatch`. It reads PChome 24h directly and other shops (momo, Shopee, Yahoo, Coupang and more) through BigGo.
 - The utils tool `web_shop`: reads 1 product page for price, options, stock, shipping, seller and reviews.
+- The utils tool `web_search` with scope `shopee` (Google on shopee.tw, no login, with price, rating and reviews): for ordinary Shopee sellers, whom BigGo lists few of.
 - The utils tool `web_search` with scope `taobao` (Taobao's signed-in search) or `shop` (Google on Taobao, Tmall and 1688, no login): for parts Taiwan shops do not have.
 
 ## 1. Rules
@@ -22,10 +23,11 @@ Two tool sets do the work:
 
 ## 2. Answer a "what should I buy" question
 
-1. Run `search` with the product words. Add `min_price` to drop accessories.
-2. Pick up to 3 candidates: the lowest price from a shop the owner trusts, and the best value.
-3. Run `web_shop` on each candidate's `url`.
-4. Answer in this shape:
+1. Run `search` with the product words. Skip offers marked `accessory` unless the owner asked for one.
+2. When the Shopee note says none, also run `web_search` with scope `shopee`.
+3. Pick up to 3 candidates: the lowest price from a shop the owner trusts, and the best value. Compare packs by `unit_price`. Check the option of a `multi_option` offer before quoting its price.
+4. Run `web_shop` on each candidate's `url`.
+5. Answer in this shape:
 
 ```
 Recommendation: <shop> <price>, <one reason>
