@@ -196,5 +196,26 @@ class Shopee(unittest.TestCase):
     def test_list_price(self):
         self.assertEqual(web.shopee_list_price(web.shopee_body(SHOPEE_PAGE, TITLE)), 120)
 
+
+class Shopee(unittest.TestCase):
+    """Google results for site:shopee.tw, as the browser read them on 2026-12-11."""
+
+    def test_price_rating_and_product_url(self):
+        r = {
+            "title": "【樂意創客官方店】樂鑫原廠ESP32-S3-WROOM CAM 開發 ...",
+            "url": "https://shopee.tw/%E3%80%90%E6%A8%82%E6%84%8F%E3%80%91ESP32-S3-WROOM-CAM-i.139069730.23909529147",
+            "snippet": "今天14:00 前下單，預計配達時間- 明天. 運費：$0 起. $198.00 · 供應中 · 5.0(143) · 7 天内可退货",
+        }
+        f = web.shopee_fields(r)
+        self.assertEqual(f["url"], "https://shopee.tw/product/139069730/23909529147")
+        self.assertEqual((f["rating"], f["reviews"]), (5.0, 143))
+
+    def test_price_after_free_shipping_and_ranges(self):
+        f = web.shopee_fields({"title": "x", "url": "https://shopee.tw/x-i.1.2", "snippet": "運費：$0 起. $1,000.00 · 供應中 · 4.9(1.2萬)"})
+        self.assertEqual((f["price"], f["reviews"]), (1000.0, 12000))
+        f = web.shopee_fields({"title": "x", "url": "https://shopee.tw/x-i.1.2", "snippet": "$80 - $120 · 供應中"})
+        self.assertEqual((f["price"], f["price_high"]), (80.0, 120.0))
+        self.assertIsNone(web.shopee_fields({"title": "x", "url": "https://shopee.tw/cat", "snippet": "no price"})["price"])
+
 if __name__ == "__main__":
     unittest.main()
