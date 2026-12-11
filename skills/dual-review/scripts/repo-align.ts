@@ -117,7 +117,7 @@ function readmeChecks(text: string | undefined, files: Set<string>, pub: boolean
   const out: Check[] = [];
   const header = /<div align="center">[\s\S]*?<h1>/.test(text.slice(0, 1500));
   out.push({ id: "readme.header", ok: header, detail: header ? "centered h1" : "no centered <h1> header", fix: "issue" });
-  const agents = text.match(/^## For AI agents\n([\s\S]*?)(?=^## |\Z)/m);
+  const agents = text.match(/^## For AI agents\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
   if (!agents) out.push({ id: "readme.agents", ok: false, detail: "no 'For AI agents' section", fix: "issue" });
   else {
     const labels = [...agents[1].matchAll(/^- \*\*([^*]+)\*\*:/gm)].map((m) => m[1]);
