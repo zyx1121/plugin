@@ -21,13 +21,13 @@ export const webTools: ToolboxTool[] = [
   scriptTool({
     name: "web_search",
     description:
-      "Search Google, or Taobao itself, in a real browser. scope=taobao or shop: Taiwan words go out in mainland words (螢幕 to 屏幕), titles come back in both, prices in CNY with approximate TWD, plus a note on 集運. Pass model numbers and brands as written. One query at a time.",
+      "Search Google, or Taobao itself, in a real browser. scope=shopee: Shopee listings with TWD price and rating. scope=taobao or shop: Taiwan words go out in mainland words (螢幕 to 屏幕), prices in CNY with approximate TWD. Pass model numbers and brands as written.",
     inputSchema: {
       query: z.string().describe("Search words."),
       scope: z
-        .enum(["web", "taobao", "shop"])
+        .enum(["web", "taobao", "shop", "shopee"])
         .optional()
-        .describe("web (default); taobao for Taobao's own signed-in search; shop for Google limited to Taobao, Tmall and 1688 (no login). Taobao shows a slider CAPTCHA after many pages in a row."),
+        .describe("web (default); taobao for Taobao's own signed-in search; shop for Google limited to Taobao, Tmall and 1688 (no login); shopee for Google limited to shopee.tw (no login). Taobao shows a slider CAPTCHA after many pages in a row."),
       limit: z.number().optional().describe("Maximum results. Default: 10."),
       lang: z.string().optional().describe("Google interface language (hl). Default: zh-TW."),
       sort: z

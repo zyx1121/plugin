@@ -73,6 +73,35 @@ PUBLISHER_GAP_SECONDS = 6
 UA = "zyx-web/1.0 (personal research tool)"
 
 SHOP_SITES = "(site:taobao.com OR site:tmall.com OR site:1688.com)"
+# Google's results for shopee.tw carry the price, the rating and the review count of
+# each listing in the snippet, with no Shopee login.
+SHOPEE_PRICE = re.compile(r"\$\s*([\d,]+(?:\.\d+)?)(?:\s*[-~～]\s*\$?\s*([\d,]+(?:\.\d+)?))?")
+SHOPEE_RATING = re.compile(r"(?<![\d.])([0-5]\.\d)\s*\((\d[\d,.]*)\s*(萬|千|k)?\)")
+SHOPEE_ITEM = re.compile(r"-i\.(\d+)\.(\d+)(?:$|[?#])")
+
+
+def _num(s: str) -> float:
+    return float(s.replace(",", ""))
+
+
+def shopee_fields(r: dict) -> dict:
+    """Price, rating and review count from a Google result for a shopee.tw listing."""
+    text = f"{r['title']} {r['snippet']}"
+    out = {"price": None, "price_high": None, "rating": None, "reviews": None}
+    # The snippet names shipping first ("運費：$0 起"): the price is the next amount.
+    m = next((m for m in SHOPEE_PRICE.finditer(text) if "運費" not in text[max(0, m.start() - 4) : m.start()]), None)
+    if m:
+        out["price"] = _num(m.group(1))
+        if m.group(2):
+            out["price_high"] = _num(m.group(2))
+    m = SHOPEE_RATING.search(text)
+    if m:
+        n = _num(m.group(2)) * {"萬": 10000, "千": 1000, "k": 1000}.get(m.group(3) or "", 1)
+        out["rating"], out["reviews"] = float(m.group(1)), int(n)
+    m = SHOPEE_ITEM.search(urllib.parse.unquote(r["url"]))
+    if m:
+        out["url"] = f"https://shopee.tw/product/{m.group(1)}/{m.group(2)}"
+    return out
 # Taobao shows a slider CAPTCHA after a few item pages in a row. Keep a long
 # gap between Taobao page loads across calls, and load one page per call.
 TAOBAO_GAP_SECONDS = int(os.environ.get("WEB_TAOBAO_GAP", "20"))
@@ -547,7 +576,7 @@ async def _search_taobao(endpoint: str, query: str, limit: int, sort: str) -> di
 
 async def _search(endpoint: str, query: str, scope: str, limit: int, lang: str) -> dict:
     searched = to_mainland(query) if scope == "shop" else query
-    q = f"{searched} {SHOP_SITES}" if scope == "shop" else query
+    q = f"{searched} {SHOP_SITES}" if scope == "shop" else f"{query} site:shopee.tw" if scope == "shopee" else query
     url = "https://www.google.com/search?" + urllib.parse.urlencode({"q": q, "hl": lang})
     pw, browser, ctx = await _open(endpoint)
     page = await ctx.new_page()
@@ -577,6 +606,11 @@ async def _search(endpoint: str, query: str, scope: str, limit: int, lang: str) 
                 m = re.search(r"[¥￥]\s*(\d+(?:\.\d+)?)", f"{r['title']} {r['snippet']}")
                 r["price"] = m.group(1) if m else None
             out = with_twd(out)
+        if scope == "shopee":
+            # Category and shop pages have no price: keep listings only.
+            out["results"] = [{**r, **shopee_fields(r)} for r in out["results"]]
+            out["results"] = [r for r in out["results"] if "/product/" in r["url"]]
+            out["note"] = "Prices in TWD from Google's copy of each listing; it can be days old. Read the page with web_shop before buying."
         return out
     finally:
         await page.close()
@@ -586,14 +620,14 @@ async def _search(endpoint: str, query: str, scope: str, limit: int, lang: str) 
 @app.command()
 def search(
     query: str = typer.Argument(..., help="Search words."),
-    scope: str = typer.Option("web", help="web; taobao for Taobao's own signed-in search; shop for Google limited to Taobao, Tmall and 1688."),
+    scope: str = typer.Option("web", help="web; taobao for Taobao's own signed-in search; shop for Google limited to Taobao, Tmall and 1688; shopee for Google limited to shopee.tw."),
     limit: int = typer.Option(10, help="Maximum results."),
     lang: str = typer.Option("zh-TW", help="Interface language for Google (hl)."),
     sort: str = typer.Option("default", help="taobao scope only: default, sales, price-asc or price-desc."),
 ) -> None:
     """Search Google, or Taobao itself, in the real browser."""
-    if scope not in ("web", "shop", "taobao"):
-        fail(f"Unknown scope: {scope}", hint="Use web, taobao or shop.")
+    if scope not in ("web", "shop", "taobao", "shopee"):
+        fail(f"Unknown scope: {scope}", hint="Use web, taobao, shop or shopee.")
     if sort not in TAOBAO_SORT:
         fail(f"Unknown sort: {sort}", hint="Use default, sales, price-asc or price-desc.")
     with Browser() as endpoint:
