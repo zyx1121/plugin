@@ -129,6 +129,9 @@ General rules only. Each came from a real correction.
 - A history list opens on the recent part, with 1 button for the rest. A
   filter still searches all of it.
 - Several values of 1 filter are 1 select, not a row of links.
+- A dialog whose only content is one single-choice question lists the
+  options directly, and a tap finishes. No dropdown inside a dialog, no
+  confirm button; a confirm appears only when several can be chosen.
 - Enlarge a tap target with padding and an equal negative margin, so the row
   keeps its height.
 - A full-screen surface does not repeat its name as a title when the
