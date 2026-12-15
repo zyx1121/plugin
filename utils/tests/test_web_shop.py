@@ -197,7 +197,7 @@ class Shopee(unittest.TestCase):
         self.assertEqual(web.shopee_list_price(web.shopee_body(SHOPEE_PAGE, TITLE)), 120)
 
 
-class Shopee(unittest.TestCase):
+class ShopeeSerp(unittest.TestCase):
     """Google results for site:shopee.tw, as the browser read them on 2026-12-11."""
 
     def test_price_rating_and_product_url(self):
