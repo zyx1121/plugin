@@ -16,6 +16,9 @@ provider's required wording and logo ("Sign in with Google", "Sign in with
 Apple"): its branding guidelines set that text, so it is fine. The zyx button
 in the same stack follows that pattern ("Sign in with zyx", from ui.zyx.tw's
 sign-in-button) so the choices read alike; a lone zyx button stays `Sign in`.
+An action that takes longer than about 10 seconds may carry one short line
+beside it that says how long it takes ("about 20 seconds"): the wait is the
+one thing the button cannot say, and without it people leave or tap again.
 Content is not interface copy: text that
 comes from data, such as an article's title or summary shown where the data
 is read, or the sample data a component demo feeds in, is fine.
@@ -26,6 +29,9 @@ is read, or the sample data a component demo feeds in, is fine.
 `以實驗室帳號登入`
 
 ## Good
+
+A button `開始做` with one line `按開始做，大約 20 秒就能用。` when making takes about 20 seconds
+
 
 A heading `登入` and a button `登入`
 
