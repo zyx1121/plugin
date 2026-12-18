@@ -168,6 +168,11 @@ which copies the scripts to `~/.local/share/nightly-review`.
   fails, the pass reviews nothing, moves no cursor, reports the reason to
   home and exits non-zero. A Codex leg that fails on a single repo is
   counted in the summary.
+- Codex quota: when a leg fails with Codex's usage limit, the pass records
+  the reset time in `codex-quota-until` and runs Claude only until then. The
+  summary says so once, and each range Codex missed goes to
+  `codex-missed.tsv` in the state directory for one catch-up run with
+  `review.sh codex --repo --from --to` after the reset.
 - Report: one short summary to home through `kilo-report`, nothing when
   nothing was merged. If kilod does not take it, it waits in the spool for
   the next pass.

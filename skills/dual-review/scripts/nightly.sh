@@ -166,6 +166,35 @@ if [[ $align_only == 0 && -s $run/plan.tsv ]]; then
   fi
 fi
 
+# --- Codex quota -----------------------------------------------------------------
+# When Codex is out of quota, every leg fails the same way. The first such
+# failure records the reset time; until then the pass runs Claude only, says
+# so once in the summary, and lists each range Codex missed in codex-missed.tsv
+# (night repo branch vis from to intent) for one catch-up run later (#203).
+quota_file=$state/codex-quota-until  # epoch seconds of the reset
+codex_off= codex_missed=0
+codex_quota_check() {
+  [[ -f $quota_file ]] || return 0
+  local until; until=$(head -1 "$quota_file")
+  if [[ $until =~ ^[0-9]+$ ]] && (( $(date +%s) < until )); then
+    codex_off="Codex 額度用完，到 $(TZ=Asia/Taipei date -d "@$until" '+%m-%d %H:%M') 才恢復"
+  else
+    rm -f "$quota_file"
+  fi
+}
+# "try again at Dec 23rd, 2026 7:18 PM": Codex prints the sandbox's local
+# time, which is UTC. Unparsable means 24 hours from now.
+codex_quota_record() { # err-file
+  local when until
+  when=$(grep -o 'try again at [^.]*' "$1" | head -1 | sed -E 's/^try again at //; s/([0-9])(st|nd|rd|th)/\1/')
+  until=$(date -u -d "$when" +%s 2>/dev/null) || until=$(( $(date +%s) + 86400 ))
+  echo "$until" > "$quota_file"
+  codex_quota_check
+  log "codex out of quota until $(date -u -d "@$until" +%FT%TZ); the rest of the pass runs Claude only"
+}
+codex_quota_check
+[[ -n $codex_off ]] && log "$codex_off: this pass runs Claude only"
+
 spent_usd=0 spent_codex=0 filed_night=0
 : > "$run/results.tsv"   # repo status act consider issues held usd codex
 : > "$run/worst.tsv"     # rank repo title
@@ -190,9 +219,12 @@ while IFS=$'\t' read -r score repo branch vis from to risky lines; do
   } > "$out/intent.md"
 
   # Codex on the sandbox, in the background; Claude here, in a detached checkout.
-  bash "$here/review.sh" codex --intent "$out/intent.md" --repo "$repo" --base "$branch" \
-    --from "$from" --to "$to" --review-id "nightly-$night-${key:0:40}" > "$out/codex.json" 2> "$out/codex.err" &
-  codex_pid=$!
+  codex_pid=
+  if [[ -z $codex_off ]]; then
+    bash "$here/review.sh" codex --intent "$out/intent.md" --repo "$repo" --base "$branch" \
+      --from "$from" --to "$to" --review-id "nightly-$night-${key:0:40}" > "$out/codex.json" 2> "$out/codex.err" &
+    codex_pid=$!
+  fi
 
   wt=$cache/wt/$key
   rm -rf -- "$wt"; mkdir -p "$cache/wt"
@@ -216,10 +248,17 @@ Every finding needs a concrete failure (the input or state, and the wrong result
       [[ -s $out/claude.json ]] && claude_ok=1
     fi
   fi
-  wait "$codex_pid"; codex_rc=$?
   codex_ok=0
-  if [[ $codex_rc == 0 ]] && jq -e '.findings | type == "array"' "$out/codex.json" >/dev/null 2>&1; then codex_ok=1
-  else log "$repo: codex leg failed: $(tail -c 400 "$out/codex.err" | tr '\n' ' ')"; fi
+  if [[ -n $codex_pid ]]; then
+    wait "$codex_pid"; codex_rc=$?
+    if [[ $codex_rc == 0 ]] && jq -e '.findings | type == "array"' "$out/codex.json" >/dev/null 2>&1; then codex_ok=1
+    elif grep -q 'usage limit' "$out/codex.err" 2>/dev/null; then codex_quota_record "$out/codex.err"
+    else log "$repo: codex leg failed: $(tail -c 400 "$out/codex.err" | tr '\n' ' ')"; fi
+  fi
+  if [[ $codex_ok == 0 && -n $codex_off ]]; then
+    codex_missed=$((codex_missed + 1))
+    [[ $dry == 0 ]] && printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$night" "$repo" "$branch" "$vis" "$from" "$to" "$out/intent.md" >> "$state/codex-missed.tsv"
+  fi
 
   usd=$(jq -r '.total_cost_usd // 0' "$out/claude.raw.json" 2>/dev/null || echo 0)
   ctok=$(jq -r '(.usage.input_tokens // 0) - (.usage.cached_input_tokens // 0) + (.usage.output_tokens // 0)' "$out/codex.json" 2>/dev/null || echo 0)
@@ -400,7 +439,8 @@ msg="夜間審查 $night：審了 $reviewed 個 repo，Act on 共 $total_act 項
 (( total_held > 0 )) && msg+="另有 $total_held 項沒開 issue（公開 repo 的安全項或超過上限），細節在 kilo $run/held.jsonl。"
 msg+="花費：Claude \$$(printf '%.2f' "$spent_usd")（API 等價，上限 \$$CAP_USD），Codex $(( spent_codex / 1000 ))k 非快取 token（上限 $(( CAP_CODEX / 1000 ))k）。"
 [[ -n $failed ]] && msg+="沒審成、下次重審：$failed。"
-codex_lost=$(awk -F'\t' '$2 == "reviewed-claude-only"' "$run/results.tsv" | wc -l)
+(( codex_missed > 0 )) && msg+="$codex_off，這次只有 Claude 審，$codex_missed 個 repo 的範圍記在 codex-missed.tsv，恢復後補跑。"
+codex_lost=$(( $(awk -F'\t' '$2 == "reviewed-claude-only"' "$run/results.tsv" | wc -l) - codex_missed ))
 (( codex_lost > 0 )) && msg+="Codex 沒跑成：$codex_lost 個 repo 只有 Claude 審，原因看 $run/log。"
 msg+="$align_msg"
 (( ${#deferred[@]} > 0 )) && msg+="超過上限、延到下次：${deferred[*]}。"
