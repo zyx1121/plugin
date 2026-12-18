@@ -69,6 +69,8 @@ bash "$R" codex --intent "$D/intent.md" --base main > "$D/codex.json"
   shows in the proxy deny log (`proxy.log` in the `<model>.state`
   directory of the review). Continue with the reviewer alone and say so
   in the report.
+- `review.sh preflight codex` checks, without reviewing, that the leg can
+  start on the sandbox: bun, the proxy, the jail, the CLI and its sign-in.
 
 Claude, through the Agent tool:
 
@@ -162,6 +164,10 @@ which copies the scripts to `~/.local/share/nightly-review`.
   Caps: Claude 30 USD and Codex 3M uncached tokens a night, 6 USD of Claude a repo.
   Over a cap, the lowest-risk repos left wait for the next pass with their
   cursors unmoved.
+- Preflight: before the first repo, `review.sh preflight codex`. If it
+  fails, the pass reviews nothing, moves no cursor, reports the reason to
+  home and exits non-zero. A Codex leg that fails on a single repo is
+  counted in the summary.
 - Report: one short summary to home through `kilo-report`, nothing when
   nothing was merged. If kilod does not take it, it waits in the spool for
   the next pass.

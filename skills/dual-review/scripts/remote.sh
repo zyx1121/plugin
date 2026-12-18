@@ -3,6 +3,9 @@
 # Every argument arrives base64-encoded, so ssh never re-parses user data:
 #   model repo branch sha base round effort intent schema review_id proxy relay hosts [from]
 # With from (a sha), the review covers the merged range from..sha on base.
+#   preflight model proxy relay hosts
+# checks the same tools a review uses (bun, the proxy, the jail, the CLI and
+# its sign-in) and exits 0 without reviewing anything.
 # All work happens inside main(), so bash has read the whole script before
 # any child process can touch stdin.
 set -euo pipefail
@@ -19,6 +22,60 @@ main() {
     die "codex failed: ${why:-$(tail -c 2000 "$state/err")}"
   }
   d() { printf '%s' "$1" | base64 -d; }
+
+  # The real bun binary. On the sandbox, bun on PATH can be the heavy shim
+  # (~/shared/heavy-bin/bun -> _shim), a bash script that finds the real tool
+  # by its own name; resolved and run as _shim, it finds nothing (#203). The
+  # jail also bind-mounts this path and runs it with a bare PATH, so only an
+  # ELF binary will do.
+  find_bun() {
+    local c r
+    for c in $(type -aP bun) "$HOME/.bun/bin/bun"; do
+      r=$(readlink -f "$c" 2>/dev/null) || continue
+      [[ -f $r && -x $r && $(head -c 4 "$r") == $'\x7fELF' ]] || continue
+      "$r" --version >/dev/null 2>&1 || die "$r does not run"
+      printf '%s\n' "$r"; return 0
+    done
+    die "no bun binary on the sandbox (checked PATH and ~/.bun/bin; wrappers are skipped)"
+  }
+
+  # Start the allowlist proxy (one per leg) and wait for its socket. Its
+  # deny log (host and reason) lands in <state>/proxy.log.
+  start_proxy() { # state net
+    "$bun" "$1/proxy.ts" "$2/proxy.sock" "$1/allowed-hosts.txt" > /dev/null 2> "$1/proxy.log" </dev/null &
+    proxy_pid=$!
+    local _
+    for _ in $(seq 100); do [[ -S $2/proxy.sock ]] && break; sleep 0.1; done
+    [[ -S $2/proxy.sock ]] || die "proxy did not start: $(tail -c 500 "$1/proxy.log")"
+  }
+
+  if [[ $# -eq 5 && $(d "$1") == preflight ]]; then
+    local model pf bun
+    model=$(d "$2")
+    [[ $model == codex || $model == gemini ]] || die "bad model"
+    bun=$(find_bun)
+    command -v bwrap >/dev/null || die "bwrap is not installed on the sandbox"
+    case $model in
+      codex)
+        [[ -x $HOME/.local/bin/codex ]] || die "codex is not installed on the sandbox"
+        [[ -s $HOME/.codex/auth.json ]] || die "codex is not signed in on the sandbox"
+        "$HOME/.local/bin/codex" --version >/dev/null 2>&1 || die "codex does not run" ;;
+      gemini)
+        [[ -x $HOME/.local/bin/agy ]] || die "agy is not installed on the sandbox"
+        [[ -s $HOME/.gemini/antigravity-cli/antigravity-oauth-token ]] || die "agy is not signed in on the sandbox" ;;
+    esac
+    pf=$(mktemp -d)
+    trap "kill \$proxy_pid 2>/dev/null; rm -rf -- '$pf'" EXIT
+    d "$3" > "$pf/proxy.ts"; d "$4" > "$pf/relay.ts"; d "$5" > "$pf/allowed-hosts.txt"
+    start_proxy "$pf" "$pf"
+    # The relay runs in the jail from this bind mount; prove it can start there.
+    bwrap --ro-bind / / --tmpfs /run --dev /dev --proc /proc --unshare-net --unshare-pid --die-with-parent \
+      --ro-bind "$bun" /run/review-bun --clearenv --setenv PATH /usr/bin:/bin \
+      /run/review-bun --version >/dev/null 2>"$pf/jail.err" \
+      || die "bun does not run in the jail: $(tail -c 500 "$pf/jail.err")"
+    echo "preflight ok: $model, bun $("$bun" --version) at $bun"
+    exit 0
+  fi
 
   [[ $# -eq 13 || $# -eq 14 ]] || die "expected 13 or 14 arguments, got $#"
   local model repo branch sha base round effort intent rid from=
@@ -70,10 +127,7 @@ main() {
   # files this script writes; the jail mounts it read-only, so the reviewer
   # cannot edit the relay or replace the proxy socket.
   local net=$work/$model.net bun
-  bun=$(command -v bun || true)
-  [[ -n $bun ]] || bun=$HOME/.bun/bin/bun
-  bun=$(readlink -f "$bun" 2>/dev/null || true)
-  [[ -x $bun ]] || die "bun is not installed on the sandbox"
+  bun=$(find_bun)
   rm -rf -- "$net"
   mkdir -p "$net"
   d "${11}" > "$state/proxy.ts"
@@ -165,16 +219,13 @@ For each finding from your previous review, set status \"fixed\" or \"still_open
   # tmpfs, so a runaway test fills its own cap, not the host disk (#134). The
   # checkout is copied into its tmpfs from a read-only seed mount. Other repos, gh, ssh keys, the agent socket, user sockets and
   # the other model's tokens are invisible.
-  local proxy_url=http://127.0.0.1:3128 proxy_pid
+  local proxy_url=http://127.0.0.1:3128
   # The proxy runs outside the jail, one per leg; kill only this pid when the
-  # leg ends. Its deny log (host and reason) lands in $state/proxy.log.
-  "$bun" "$state/proxy.ts" "$net/proxy.sock" "$state/allowed-hosts.txt" > /dev/null 2> "$state/proxy.log" </dev/null &
-  proxy_pid=$!
-  # Expand the pid now: proxy_pid is local and gone when the trap fires.
-  trap "kill $proxy_pid 2>/dev/null || true" EXIT
-  local _
-  for _ in $(seq 100); do [[ -S $net/proxy.sock ]] && break; sleep 0.1; done
-  [[ -S $net/proxy.sock ]] || die "proxy did not start: $(tail -c 500 "$state/proxy.log")"
+  # leg ends. Set the trap first, so a proxy that never opens its socket is
+  # killed too. proxy_pid is global, so it is still set when the trap fires
+  # after main returns.
+  trap 'kill $proxy_pid 2>/dev/null || true' EXIT
+  start_proxy "$state" "$net"
 
   jail() {
     local args=(--ro-bind / / --size 134217728 --tmpfs "$HOME" --size 1073741824 --tmpfs /tmp
@@ -266,4 +317,5 @@ For each finding from your previous review, set status \"fixed\" or \"still_open
     '. + {model: $m, sha: $s, round: $r, usage: $u}' "$state/out.json"
 }
 
+proxy_pid=
 main "$@"

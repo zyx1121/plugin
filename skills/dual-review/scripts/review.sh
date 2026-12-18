@@ -12,10 +12,26 @@
 # runs the reviewer in a bwrap jail that sees only that checkout and its own
 # sign-in. Prints one JSON object: finding.schema.json plus model, sha, round.
 # Round 2 resumes the round 1 conversation against the new HEAD.
+#
+#   review.sh preflight <codex|gemini>
+#
+# checks on the sandbox, without reviewing, that the leg can start: bun, the
+# proxy, the jail, the CLI and its sign-in. Exits 0 and prints one line when
+# it can; otherwise prints why and exits non-zero.
 set -euo pipefail
 
 die() { echo "review.sh: $*" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
+# ssh joins its arguments into one string for the remote shell, so every
+# value travels base64-encoded and remote.sh decodes and validates it.
+e() { printf '%s' "$1" | base64 | tr -d '\n'; }
+
+if [[ ${1:-} == preflight ]]; then
+  case ${2:-} in codex|gemini) ;; *) die "usage: review.sh preflight <codex|gemini>" ;; esac
+  exec ssh -o BatchMode=yes sandbox bash -s -- "$(e preflight)" "$(e "$2")" \
+    "$(e "$(cat "$here/proxy.ts")")" "$(e "$(cat "$here/relay.ts")")" "$(e "$(cat "$here/allowed-hosts.txt")")" \
+    < "$here/remote.sh"
+fi
 
 model=${1:-}
 case $model in codex|gemini) shift ;; *) die "usage: review.sh <codex|gemini> --intent <file> [--base main] [--round 1|2] [--effort high] [--review-id <id>]" ;; esac
@@ -60,9 +76,6 @@ else
   [[ $remote_sha == "$sha" ]] || die "origin has $branch at ${remote_sha:0:7}, HEAD is ${sha:0:7}; push first"
 fi
 
-# ssh joins its arguments into one string for the remote shell, so every
-# value travels base64-encoded and remote.sh decodes and validates it.
-e() { printf '%s' "$1" | base64 | tr -d '\n'; }
 ssh -o BatchMode=yes sandbox bash -s -- \
   "$(e "$model")" "$(e "$repo")" "$(e "$branch")" "$(e "$sha")" "$(e "$base")" \
   "$(e "$round")" "$(e "$effort")" "$(e "$(cat "$intent_file")")" \
