@@ -52,8 +52,14 @@ any design: a page, an API, a data layer, a config format, a workflow.
 4. A cut part leaves no reserved field. Reserve one only when it costs
    nothing now and adding it later would be a breaking change.
 5. Show the owner the 4 need lines, the table with all 6 columns, and the
-   counts, nothing more. A comparison page uses small before and after
-   images, not full-page screenshots.
+   counts, nothing more. A comparison page follows the next paragraph.
+
+A comparison page (pictures side by side for the owner to judge) shows large,
+sharp close-ups and few words. Capture at 2x density, only the part that
+changed, never a whole page made small. Write 1 sentence with the conclusion
+and 1 line under each picture. How it was captured goes in the issue. Leave
+out a picture that looks the same as another. dev.zyx.tw refuses a page that
+breaks these (the rules are in the page SPEC, "Comparison pages").
 
 Check the admin column with care. It is the one most often skipped: a design
 reviewed only for the user can cut the shared service or the registry that
