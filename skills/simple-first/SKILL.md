@@ -51,8 +51,9 @@ any design: a page, an API, a data layer, a config format, a workflow.
 3. Report before and after counts: new concepts, new actions, new settings.
 4. A cut part leaves no reserved field. Reserve one only when it costs
    nothing now and adding it later would be a breaking change.
-5. Show the owner 1 table and the diff, nothing more. A comparison page uses
-   small before and after images, not full-page screenshots.
+5. Show the owner the 4 need lines, the table with all 6 columns, and the
+   counts, nothing more. A comparison page uses small before and after
+   images, not full-page screenshots.
 
 Check the admin column with care. It is the one most often skipped: a design
 reviewed only for the user can cut the shared service or the registry that
