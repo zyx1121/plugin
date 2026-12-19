@@ -74,6 +74,7 @@ One Markdown file per rule. Front matter keys:
 | `exclude` | no | Quoted globs to skip |
 | `pattern` | grep, path | A JavaScript regular expression, tested per added line (`grep`) or on each changed file's path (`path`) |
 | `requires` | no | A repo path that must exist for the rule to apply |
+| `visibility` | no | `public`: the rule applies only in a public repo (from `ALINT_VISIBILITY`, the Actions event, else `gh`; unknown counts as public) |
 | `source` | yes | Where the rule came from: a memory name, a PR, a date |
 
 Body: the rule in 2 to 4 sentences, then `## Bad` and `## Good` examples.

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { addedLines, annotations, collect, globToRegExp, parseRule, run } from "./alint.mjs";
+import { addedLines, annotations, collect, globToRegExp, parseRule, repoVisibility, run } from "./alint.mjs";
 
 const rulesDir = join(import.meta.dirname, "..", "rules");
 const rules = readdirSync(rulesDir).map((name) =>
@@ -32,7 +32,7 @@ test("globs", () => {
 });
 
 test("every rule parses", () => {
-  assert.equal(rules.length, 24);
+  assert.equal(rules.length, 25);
   for (const rule of rules) assert.ok(["grep", "model", "path"].includes(rule.engine));
 });
 
@@ -411,4 +411,32 @@ test("enter needs a composition check on the same line", () => {
     "components/composer.tsx:12",
     "Chat/Field.swift:11",
   ]);
+});
+
+test("site details in a public repo's docs, PLAN.md and sites/", () => {
+  const changes = [
+    diff("docs/site/a.md", "B09 node at 192.168.19.101", "backups go to spawner", "the range 10.0.0.0/8",
+      "tenants get 10.200.0.3", "example 203.0.113.10", "ingress on 140.113.60.184/27"),
+    diff("PLAN.md", "tenant underlay 172.16.62.101"),
+    diff("sites/b09/cluster.json", '"address": "10.77.2.11/24"'),
+    diff("internal/x.go", "// 192.168.19.101"),
+  ].join("\n");
+  const pub = run({ rules, diff: changes, exists: () => false, visibility: "public" });
+  assert.deepEqual(hits(pub, "site-details-in-public-docs"), [
+    "docs/site/a.md:11", "docs/site/a.md:12", "docs/site/a.md:16", "PLAN.md:11", "sites/b09/cluster.json:11",
+  ]);
+  const priv = run({ rules, diff: changes, exists: () => false, visibility: "private" });
+  assert.deepEqual(hits(priv, "site-details-in-public-docs"), []);
+  const unknown = run({ rules, diff: changes, exists: () => false });
+  assert.equal(hits(unknown, "site-details-in-public-docs").length, 5);
+});
+
+test("visibility: the override, then the Actions event", () => {
+  assert.equal(repoVisibility(".", { ALINT_VISIBILITY: "private" }), "private");
+  const dir = mkdtempSync(join(tmpdir(), "alint-vis-"));
+  const event = join(dir, "event.json");
+  writeFileSync(event, JSON.stringify({ repository: { private: false } }));
+  assert.equal(repoVisibility(dir, { GITHUB_EVENT_PATH: event }), "public");
+  writeFileSync(event, JSON.stringify({ repository: { private: true } }));
+  assert.equal(repoVisibility(dir, { GITHUB_EVENT_PATH: event }), "private");
 });

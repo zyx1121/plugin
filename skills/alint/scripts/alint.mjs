@@ -122,10 +122,17 @@ export function binaryFiles(diff) {
   return [...diff.matchAll(/^Binary files .* and b\/(.*) differ$/gm)].map((m) => m[1]);
 }
 
-export function run({ rules, diff, exists }) {
+// A rule with `visibility: public` judges public repos only. An unknown
+// visibility counts as public, so a check that cannot tell still warns.
+const visible = (rule, visibility) =>
+  !rule.visibility || visibility === "unknown" || rule.visibility === visibility;
+
+export function run({ rules, diff, exists, visibility = "unknown" }) {
   const added = addedLines(diff);
   const changed = [...new Set([...added.map((a) => a.file), ...binaryFiles(diff)])];
-  const active = rules.filter((rule) => !rule.requires || exists(rule.requires));
+  const active = rules.filter(
+    (rule) => (!rule.requires || exists(rule.requires)) && visible(rule, visibility)
+  );
   const findings = [];
   for (const rule of active.filter((r) => r.engine === "grep")) {
     const re = new RegExp(rule.pattern);
@@ -164,6 +171,34 @@ export function annotations({ grep, model }) {
     lines.push(`::notice title=alint ${rule.id}::model rule on ${rule.files.length} file(s): CI runs it when the repo passes ANTHROPIC_API_KEY, else run the zyx:alint agent`);
   }
   return lines;
+}
+
+/**
+ * The repo's visibility: `public`, `private` or `unknown`. ALINT_VISIBILITY
+ * wins; in GitHub Actions the event's `repository.private` says; else gh asks.
+ */
+export function repoVisibility(repo, env = process.env) {
+  if (env.ALINT_VISIBILITY) return env.ALINT_VISIBILITY;
+  try {
+    if (env.GITHUB_EVENT_PATH) {
+      const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
+      if (typeof event.repository?.private === "boolean") {
+        return event.repository.private ? "private" : "public";
+      }
+    }
+  } catch {}
+  try {
+    const out = execFileSync("gh", ["repo", "view", "--json", "visibility", "-q", ".visibility"], {
+      cwd: repo,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 15000,
+    }).trim().toLowerCase();
+    if (out === "public" || out === "private" || out === "internal") {
+      return out === "public" ? "public" : "private";
+    }
+  } catch {}
+  return "unknown";
 }
 
 /** Rules, the diff against the merge base and the result for a repo. */
@@ -213,6 +248,7 @@ export function collect({ repo, base, ci = false }) {
     rules,
     diff: [diff, ...untracked].join("\n"),
     exists: (path) => existsSync(join(repo, path)),
+    visibility: repoVisibility(repo),
   });
   return { rules, mergeBase, result };
 }
