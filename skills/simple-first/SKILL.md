@@ -1,6 +1,6 @@
 ---
 name: simple-first
-description: "Keep a product as clean as the Linear site or Apple Notes: simple goal, simple architecture, simple design, simple implementation, judged by user, developer and agent experience. Use when planning, building or reviewing any app, page, flow or feature, before the first screen is drawn and again before it ships. Triggers on 'build an app', 'new page', 'new feature', 'redesign', 'UX review', 'too cluttered', '做個 app', '做個網站', '新頁面', '新功能', '改版', '太亂', '太複雜', '砍功能', 'UX', 'DX', 'AX'. NOT wording and tone; that's human-voice. NOT tokens, fonts and corners; that's the site's DESIGN.md or task-web."
+description: "Keep a product as clean as the Linear site or Apple Notes: simple goal, simple architecture, simple design, simple implementation, judged by user, admin, developer and agent. Use when planning, building or reviewing any app, page, flow or feature, before the first screen is drawn and again before it ships. Triggers on 'build an app', 'new page', 'new feature', 'redesign', 'too cluttered', '做個 app', '做個網站', '新頁面', '新功能', '改版', '太亂', '太複雜', '砍功能', '第一性原理', 'UX', 'DX', 'AX'. NOT wording and tone; that's human-voice. NOT tokens, fonts and corners; that's the site's DESIGN.md or task-web."
 ---
 
 # simple-first
@@ -21,11 +21,47 @@ Tokens, fonts and corners belong to the site's `DESIGN.md` or `task-web`.
 4. Keep the number of blocks the owner set. A cross-cutting need (permission,
    validation) becomes a field or a rule in the data contract, not a new
    block.
-5. Before an upgrade beyond the request ("more professional", "more
+5. Run the first-principles check in section 2 on the plan.
+6. Before an upgrade beyond the request ("more professional", "more
    complete"), report 3 numbers: lines, new dependencies, and how many times
    the real data needs it.
 
-## 2. The page test
+## 2. First-principles check
+
+Every part of a design must earn its place from a real need. Run this check
+before building and again before shipping, without being asked. It applies to
+any design: a page, an API, a data layer, a config format, a workflow.
+
+1. Write what each stakeholder must get done, in 1 to 3 sentences each. Do
+   not name the current solution. List at least these 4:
+   - The user: the person who uses the product.
+   - The admin: the person who runs, deploys and repairs it.
+   - The agent: the program that operates it through MCP or the API.
+   - The developer: the next person who changes the code.
+2. List every part of the design, 1 row each: concepts, fields, actions,
+   settings, background jobs and pages. Fill in this table:
+
+   | Part | Serves whose need | Who needs it today | Without it | Existing mechanism | Verdict |
+   |---|---|---|---|---|---|
+
+   - "Who needs it today" names a real person, site or machine. A need the
+     owner or an admin stated counts. "Someone might" does not.
+   - "Existing mechanism" says whether something already there covers it.
+   - The verdict is keep, cut or later.
+3. Report before and after counts: new concepts, new actions, new settings.
+4. A cut part leaves no reserved field. Reserve one only when it costs
+   nothing now and adding it later would be a breaking change.
+5. Show the owner the 4 need lines, the table with all 6 columns, and the
+   counts, nothing more. A comparison page uses small before and after
+   images, not full-page screenshots.
+
+Check the admin column with care. It is the one most often skipped: a design
+reviewed only for the user can cut the shared service or the registry that
+the admin needs to run it. Example: a data layer review cut the storage
+registry because no user asked for it; the admin needed it to run every site
+the same way.
+
+## 3. The page test
 
 Check each page in this order. Stop and fix at the first failure.
 
@@ -38,10 +74,10 @@ Check each page in this order. Stop and fix at the first failure.
 | 5 | Nothing written for developers | Show the intent and "failed". Raw errors go to the log. Host names, group paths and commit hashes are developer text too |
 | 6 | Same thing, same place as on sibling pages | Compare with the other pages of the site and align |
 
-When the three experiences conflict, the 3 second test for the user wins.
-Developer and agent experience come after it.
+When the four experiences conflict, the 3 second test for the user wins.
+Admin, developer and agent experience come after it.
 
-## 3. Three experiences
+## 4. Four experiences
 
 Every decision improves at least 1 of them and harms none.
 
@@ -49,9 +85,10 @@ Every decision improves at least 1 of them and harms none.
 |---|---|---|
 | UX | The person on the page | The page test above. A response within 400 ms, or a skeleton or a stream. Undo instead of a confirm dialog, except for actions that cannot be undone. At phone width nothing scrolls sideways and every tap target is at least 40px tall |
 | DX | The next developer | Fewer files, fewer dependencies, 1 source for tokens. A feature that is cut deletes its code. No abstraction for a single caller |
+| OX | The admin who runs the product | Deploy, upgrade, back up and repair in a known way. One shared service or registry beats a copy per site. A failure shows where it happened and how to recover |
 | AX | An agent that operates the product | Every action in the interface has a tool or an API. Controls have a role and a label, so a text snapshot is enough to operate the page. Names are stable. An error says the cause and the fix in text |
 
-## 4. Walk the flows
+## 5. Walk the flows
 
 A page is not done until these flows run in a real browser, at 1280 and 390
 wide:
@@ -62,9 +99,9 @@ wide:
 4. The empty state and the failed state of the primary action.
 
 Report what you did and what you saw for each one. A flow that needs an
-explanation on screen to complete goes back to section 2.
+explanation on screen to complete goes back to section 3.
 
-## 5. Review an existing product
+## 6. Review an existing product
 
 A review is a list of claims. Each claim needs evidence before it reaches
 the owner.
@@ -93,7 +130,7 @@ Show layout options as images made from the real page. Change the live DOM
 in the browser and take a screenshot, so fonts, spacing and data are real.
 Build only the option the owner picks.
 
-## 6. Principles and their boundaries
+## 7. Principles and their boundaries
 
 Use these to argue a cut. Each has a boundary: apply it only inside it.
 
@@ -109,9 +146,9 @@ Use these to argue a cut. Each has a boundary: apply it only inside it.
 | Inverted pyramid | The most important thing comes first | Tutorials follow the order of the steps | Lidwell |
 | Desire line | Read logs for the path people take, and build that path | Ignore it where the short path is unsafe | Lidwell |
 | Plain interface writing | Buttons are verbs. A label names the thing | Errors and empty states may add 1 short line with the next action | Apple HIG, Writing. GOV.UK content design |
-| Decide, then build | Scope down, ship, then improve | Does not excuse skipping section 4 | Linear Method |
+| Decide, then build | Scope down, ship, then improve | Does not excuse skipping section 5 | Linear Method |
 
-## 7. Rules learned from corrections
+## 8. Rules learned from corrections
 
 General rules only. Each came from a real correction.
 
@@ -154,20 +191,20 @@ General rules only. Each came from a real correction.
   contract. Present N blocks, 1 data shape, a few rules and 1 diagram, and
   expand only when asked.
 
-## 8. Grow this skill
+## 9. Grow this skill
 
 This file changes when it fails. Do not wait to be asked.
 
 1. A correction about clutter, scope or flow arrives. Decide: general, or
    about 1 project.
 2. About 1 project: write it in that repo's `DESIGN.md` or `AGENTS.md`.
-3. General: add 1 line to section 7, in the same PR as the fix.
+3. General: add 1 line to section 8, in the same PR as the fix.
 4. Try to turn a correction into an alint rule, a component or an audit
    check the first time. Keep a prose line only when no check can judge it.
-5. New literature enters section 6 only with a boundary and a source. A
+5. New literature enters section 7 only with a boundary and a source. A
    principle that changed no decision in 90 days leaves the table.
 
 6. After a review, add what the measurements got wrong to the table in
-   section 5.
+   section 6.
 
 Keep the file general. No site names, no component names, no case details.
