@@ -15,7 +15,8 @@ and accessibility labels are fine. A third-party sign-in button keeps the
 provider's required wording and logo ("Sign in with Google", "Sign in with
 Apple"): its branding guidelines set that text, so it is fine. The zyx button
 in the same stack follows that pattern ("Sign in with zyx", from ui.zyx.tw's
-sign-in-button) so the choices read alike; a lone zyx button stays `Sign in`.
+sign-in-button) so the choices read alike; a lone zyx button says `Login`
+(rule ui-login-logout).
 An action that takes longer than about 10 seconds may carry one short line
 beside it that says how long it takes ("about 20 seconds"): the wait is the
 one thing the button cannot say, and without it people leave or tap again.
