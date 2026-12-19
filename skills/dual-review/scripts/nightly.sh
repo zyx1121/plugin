@@ -187,11 +187,13 @@ codex_quota_check() {
   fi
 }
 # "try again at Dec 23rd, 2026 7:18 PM": Codex prints the sandbox's local
-# time, which is UTC. Unparsable means 24 hours from now.
+# time, which is UTC. Missing, unparsable or already past means 24 hours from now.
 codex_quota_record() { # err-file
   local when until
   when=$(grep -o 'try again at [^.]*' "$1" | head -1 | sed -E 's/^try again at //; s/([0-9])(st|nd|rd|th)/\1/')
-  until=$(date -u -d "$when" +%s 2>/dev/null) || until=$(( $(date +%s) + 86400 ))
+  until=
+  [[ -n $when ]] && until=$(date -u -d "$when" +%s 2>/dev/null)
+  [[ $until =~ ^[0-9]+$ ]] && (( until > $(date +%s) )) || until=$(( $(date +%s) + 86400 ))
   echo "$until" > "$quota_file"
   codex_quota_check
   log "codex out of quota until $(date -u -d "@$until" +%FT%TZ); the rest of the pass runs Claude only"
