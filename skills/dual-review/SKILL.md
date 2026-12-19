@@ -157,9 +157,9 @@ which copies the scripts to `~/.local/share/nightly-review`.
   of section 3.
 - Output: one issue per Act-on finding, labelled `nightly-review`, with the
   commit and a file:line link, at most 3 per repo and 12 per night. A
-  finding in a public repo is filed in the private `zyx-tw/ops`
-  (`NIGHTLY_OPS_REPO`), titled with the repo, since findings name hosts,
-  paths and weaknesses of live sites. Findings over a cap stay in the run's
+  security finding in a public repo is filed in the private `zyx-tw/ops`
+  (`NIGHTLY_OPS_REPO`), titled with the repo. Other findings stay in their
+  repo, in general terms, where the night shift fixes them. Findings over a cap stay in the run's
   `held.jsonl` on kilo and the summary points at it. The cursor moves only
   after every issue is filed. No fix PRs yet.
 - Cost: the summary reports Claude spend (API equivalent) and Codex tokens (uncached input plus output).
