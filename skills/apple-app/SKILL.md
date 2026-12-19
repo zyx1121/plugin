@@ -5,8 +5,16 @@ description: "Build and iterate on native iOS, iPadOS and macOS apps (SwiftUI): 
 
 # Apple App
 
-Native app work runs on the MacBook. It is the only machine with Xcode, so
-this is the exception to "build and test on the sandbox".
+Native app work is split between 2 Macs, the exception to "build and test on
+the sandbox":
+
+- The lab Mac Studio's CI runner (`zyx-macos`) builds, tests and runs every
+  simulator: push the branch and read the CI jobs and their screenshots.
+- The MacBook keeps Xcode for what needs the person's own Mac: signing, an
+  install on the real iPhone or Watch, and installing the Mac app. It keeps
+  no simulator runtime and no simulators (zyx-tw/app#377). A task's build
+  files there go in the folder `kilo-workbench path` gives, and leave with
+  the task.
 
 ## Tools
 
@@ -70,8 +78,10 @@ properties, change signatures or reorder methods: relaunch for those.
 1. Give every screen a `#Preview` with realistic sample data.
 2. While designing, render previews with `RenderPreview`. No simulator is needed.
 3. When the person wants to watch live, run the app with InjectionNext attached.
-4. Before reporting, run the real app through MobileBuildMCP.
-   Walk the changed flow with `snapshot_ui` and `tap`, then take one `screenshot`.
+4. Before reporting, run the real app in a simulator on CI's Mac (a CI step,
+   or a workflow started by hand): walk the changed flow, then keep one
+   screenshot as an artifact. MobileBuildMCP drives a simulator only where
+   one exists, which is not the MacBook.
 5. For camera, photos, notifications or anything hardware-bound, install on the iPhone.
 
 A macOS app never needs a simulator. Previews and the app run on the Mac.
@@ -95,9 +105,10 @@ alint enforces the first 2 checks (`swift-layout-metrics`, `ime-enter-guard`).
 
 ## Simulators
 
-Simulator runtimes take about 20 GB and may have been deleted to save space.
-Check with `xcrun simctl list runtimes`. Download with
-`xcodebuild -downloadPlatform iOS`.
+Simulators run only on CI's Mac. Do not download a runtime to the MacBook
+(`xcodebuild -downloadPlatform iOS`): a runtime takes about 20 GB, and the
+MacBook was cleared of them on purpose. A script that needs a simulator
+says so and points at the CI workflow that runs it.
 
 Permission prompts in the simulator (Photos and others) do not always accept
 `simctl privacy grant`. Answer them through `snapshot_ui` and `tap`.
