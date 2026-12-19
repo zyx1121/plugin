@@ -122,6 +122,14 @@ export function binaryFiles(diff) {
   return [...diff.matchAll(/^Binary files .* and b\/(.*) differ$/gm)].map((m) => m[1]);
 }
 
+/**
+ * New names of files a diff renames or copies. A pure rename has no hunk and
+ * no `+++` line, so only its `rename to` line carries the new name.
+ */
+export function renamedFiles(diff) {
+  return [...diff.matchAll(/^(?:rename|copy) to (.*)$/gm)].map((m) => m[1]);
+}
+
 // A rule with `visibility: public` judges public repos only. An unknown
 // visibility counts as public, so a check that cannot tell still warns.
 const visible = (rule, visibility) =>
@@ -142,9 +150,11 @@ export function run({ rules, diff, exists, visibility = "unknown" }) {
       }
     }
   }
+  // Path rules also judge the new name of a renamed or copied file.
+  const names = [...new Set([...changed, ...renamedFiles(diff)])];
   for (const rule of active.filter((r) => r.engine === "path")) {
     const re = new RegExp(rule.pattern);
-    for (const file of changed) {
+    for (const file of names) {
       if (matches(rule, file) && re.test(file)) {
         findings.push({ rule: rule.id, file, line: 1, text: file });
       }
@@ -221,9 +231,10 @@ export function collect({ repo, base, ci = false }) {
     byId.set(rule.id, rule);
   }
   // The working tree against the merge base, so uncommitted work counts too.
+  // Renames are found even when diff.renames is off, and names stay unquoted.
   const diff = execFileSync(
     "git",
-    ["-C", repo, "diff", "--unified=0", "--no-color", "--no-ext-diff", mergeBase, ...SKIP_GENERATED],
+    ["-C", repo, "-c", "core.quotepath=false", "diff", "--unified=0", "--no-color", "--no-ext-diff", "--find-renames", mergeBase, ...SKIP_GENERATED],
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }
   );
   // New files that are not staged yet are not in that diff: add each as a
