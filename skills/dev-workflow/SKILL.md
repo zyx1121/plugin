@@ -80,6 +80,20 @@ Each rule came from a real correction.
   public repos. Mark the break with SemVer (0.x bumps minor) and write the
   migration in the PR. Shared lab, course and client repos keep compatibility.
 
+### Public and private repos
+
+- A public repo (issue, PR, commit, comment, docs) holds features, design,
+  bugs in general words, and a site name alone (`b09`).
+- Everything else about a live site goes in a private repo: host names, VM
+  ids, addresses and ranges, paths on our hosts, incident timelines and
+  causes, member names and accounts, partner details and live test evidence.
+  Use `zyx-tw/ops` for zyx-tw repos and `zyx1121/backlog` for the rest.
+- A public issue or PR keeps a summary in general words and links the
+  private issue. Tests and examples use documentation addresses
+  (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`) and `example.org`.
+- alint's `site-details-in-public-docs` checks the docs, `PLAN.md` and
+  `sites/` of public repos. Source: zyx1121/backlog#49.
+
 ### New services
 
 - Wire observability in the first PR, not after an incident. Read the standard
