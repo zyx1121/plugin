@@ -415,11 +415,11 @@ test("enter needs a composition check on the same line", () => {
 
 test("site details in a public repo's docs, PLAN.md and sites/", () => {
   const changes = [
-    diff("docs/site/a.md", "B09 node at 192.168.19.101", "backups go to spawner", "the range 10.0.0.0/8",
-      "tenants get 10.200.0.3", "example 203.0.113.10", "ingress on 140.113.60.184/27"),
-    diff("PLAN.md", "tenant underlay 172.16.62.101"),
-    diff("sites/b09/cluster.json", '"address": "10.77.2.11/24"'),
-    diff("internal/x.go", "// 192.168.19.101"),
+    diff("docs/site/a.md", "a node at 192.168.77.5", "backups go to 10.9.8.7", "the range 10.0.0.0/8",
+      "tenants get 10.200.0.3 or 10.0.10.11", "example 203.0.113.10", "ingress on 140.113.250.9/28"),
+    diff("PLAN.md", "tenant underlay 172.20.1.9"),
+    diff("sites/b09/cluster.json", '"address": "10.66.3.4/24"'),
+    diff("internal/x.go", "// 192.168.77.5"),
   ].join("\n");
   const pub = run({ rules, diff: changes, exists: () => false, visibility: "public" });
   assert.deepEqual(hits(pub, "site-details-in-public-docs"), [
