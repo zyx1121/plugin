@@ -32,7 +32,7 @@ test("globs", () => {
 });
 
 test("every rule parses", () => {
-  assert.equal(rules.length, 25);
+  assert.equal(rules.length, 26);
   for (const rule of rules) assert.ok(["grep", "model", "path"].includes(rule.engine));
 });
 
@@ -58,6 +58,32 @@ test("grep rules hit added lines only in their files", () => {
     "no-dash-separators app/page.tsx:12",
     "text-size-scale app/page.tsx:11",
   ]);
+});
+
+test("login and logout are one word in interface text", () => {
+  const out = run({
+    rules,
+    diff: [
+      diff(
+        "app/page.tsx",
+        "<button>Sign out</button>",
+        '  toast.error("Sign-in failed")',
+        "<h1>Log in</h1>",
+        '<Pill("Signed out")>',
+        "<button>Logout</button>",
+        "Sign in with Google",
+        '<span>{"Sign in with zyx"}</span>',
+        'href="/signin"',
+        "await signOut()"
+      ),
+      diff("app/page.test.tsx", "<button>Sign out</button>"),
+    ].join("\n"),
+    exists: () => false,
+  });
+  assert.deepEqual(
+    out.grep.filter((f) => f.rule === "ui-login-logout").map((f) => f.line),
+    [11, 12, 13, 14]
+  );
 });
 
 test("ai tone phrases", () => {
