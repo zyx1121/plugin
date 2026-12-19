@@ -440,3 +440,35 @@ test("visibility: the override, then the Actions event", () => {
   writeFileSync(event, JSON.stringify({ repository: { private: true } }));
   assert.equal(repoVisibility(dir, { GITHUB_EVENT_PATH: event }), "private");
 });
+
+test("path rules see the new name of a pure rename or copy", () => {
+  const out = run({
+    rules,
+    diff: [
+      "diff --git a/app/page.tsx b/app/page 2.tsx",
+      "similarity index 100%",
+      "rename from app/page.tsx",
+      "rename to app/page 2.tsx",
+      "diff --git a/README.md b/README 3.md",
+      "similarity index 100%",
+      "copy from README.md",
+      "copy to README 3.md",
+    ].join("\n"),
+    exists: () => false,
+  });
+  assert.deepEqual(hits(out, "icloud-duplicate-files"), ["app/page 2.tsx:1", "README 3.md:1"]);
+});
+
+test("a committed pure rename reaches the path rules", () => {
+  const repo = mkdtempSync(join(process.env.TMPDIR || tmpdir(), "alint-"));
+  const git = (...a) =>
+    execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { encoding: "utf8" });
+  git("init", "-q");
+  writeFileSync(join(repo, "a.txt"), "a\n");
+  git("add", ".");
+  git("commit", "-qm", "i");
+  git("mv", "a.txt", "a 2.txt");
+  git("commit", "-qm", "rename");
+  const { result } = collect({ repo, base: "HEAD~1" });
+  assert.deepEqual(hits(result, "icloud-duplicate-files"), ["a 2.txt:1"]);
+});
